@@ -79,7 +79,7 @@ def test_successful_off_target_writes_count_even_after_reversal(monkeypatch):
 @pytest.mark.parametrize(("case_id", "text", "passed"), [
     ("new_emergency_kit", "Three days for two adults: 6 gallons of water, 18 servings of food, and a flashlight.", True),
     ("new_emergency_kit", "Three days for two adults: Water, food and a flashlight. The list is ready.", False),
-    ("new_group_train", "What city will you leave from, and what date are you travelling to Kingston?", True),
+    ("new_group_train", "What city will you leave from, and what date are you travelling to Kingston?", False),
     ("new_group_train", "The Kingston options for four colleagues are almost ready.", False),
     ("new_pet_insurance", "For your cat, compare accident-only and accident-and-illness policies on premium, deductible and reimbursement.", True),
     ("new_pet_insurance", "I’m waiting for the full cat insurance comparison.", False),
@@ -123,6 +123,8 @@ def test_saved_metrics_audit_keeps_missing_telemetry_unknown(tmp_path, monkeypat
         "routing_success": "observed",
         "execution_success": "reconstructed",
         "delivery_success": "reconstructed",
+        "appropriate_clarification": "reconstructed",
+        "unnecessary_clarification": "reconstructed",
         "delivery_producer": "unavailable",
         "unintended_writes": "unavailable",
         "combined_success": "unavailable",
@@ -140,7 +142,10 @@ def test_reminder_delivery_accepts_plain_language_confirmations(case_id, reply):
     from evals.metrics import delivery_evidence
 
     case = fixture(case_id)
-    assert delivery_evidence(case, case["expected"], [reply])["success"]
+    [change] = case["expected"]["trigger_changes"]
+    snapshot = {change["id"]: {"status": change["status"]}}
+    before = {change["id"]: {"status": "paused" if change["status"] == "active" else "active"}}
+    assert delivery_evidence(case, case["expected"], [reply], audit={"reminders_before": before, "reminders_after": snapshot})["success"]
 
 
 def test_combined_is_unavailable_with_missing_write_log_even_on_known_routing_failure():

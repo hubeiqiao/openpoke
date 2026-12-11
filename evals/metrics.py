@@ -3,20 +3,87 @@
 import re
 from collections import Counter, defaultdict
 
-from .delivery_checks import DRAFTS, SUBSTANCE
+from .delivery_checks import DRAFTS, SUBSTANCE, TRAIN_CLARIFICATION, draft_bodies
 from .scenario import _contains, _normalize
 from .search_rescue import is_rescue, target_for
+from .selectors import agent_keywords
 
-PASS_METRICS = ("retrieval_success", "routing_success", "execution_success", "delivery_success", "combined_success", "outcome")
+PASS_METRICS = (
+    "retrieval_success", "routing_success", "execution_success", "delivery_success",
+    "appropriate_clarification", "unnecessary_clarification", "combined_success", "outcome",
+)
 RECEIPTS = {
     "paused": r"paused|turned off|switched off|(?:is|are) off|on hold|disabled|cancelled|canceled|suspended",
     "active": r"resumed|active|reactivated|enabled|turned (?:back )?on|back on|(?:get|receive) .{0,90}reminder again",
     "completed": r"completed|marked (?:as )?done",
 }
+REMINDER_GENERIC_WORDS = {
+    "appointment", "alert", "alarm", "one", "off", "dr", "s", "paused", "resumed", "active",
+    "remind", "reminder", "check", "test", "with", "the", "now", "just", "scheduled",
+}
+NON_CONFIRMATION = re.compile(
+    r"\b(?:nothing|no|none|not|never|wrong|hasn t|haven t|wasn t|isn t|didn t|couldn t|"
+    r"unable to|would|could|will|should|if|whether|want me to)\b"
+)
+UNNECESSARY_DETAIL = re.compile(
+    r"\b(?:which|what|who|where|when|would you like|do you have|do you want|did you mean|could you|can you|should i|"
+    r"i (?:need|still need)|please (?:tell|confirm|send|provide))\b"
+)
 
 
 def _phrase(phrase):
     return re.escape(_normalize(phrase))
+
+
+def _matches_groups(groups, text):
+    return {
+        label: match[0] for label, pattern in groups.items()
+        if (match := re.search(rf"\b(?:{pattern})\b", text))
+    }
+
+
+def _row(snapshot, trigger_id):
+    return snapshot.get(trigger_id, snapshot.get(str(trigger_id)))
+
+
+def _reminder_changed(expected, audit):
+    before, after = audit.get("reminders_before"), audit.get("reminders_after")
+    if before is None or after is None:
+        return None
+    return all(
+        _row(before, change["id"]) is not None
+        and _row(before, change["id"])["status"] != change["status"]
+        and _row(after, change["id"]) is not None
+        and _row(after, change["id"])["status"] == change["status"]
+        for change in expected["trigger_changes"]
+    )
+
+
+def _confirmation(case, expected, message, groups):
+    reminders = {row["id"]: row["payload"] for row in case["world"]["reminders"]}
+    request = case["request"]
+    if case.get("clarification", {}).get("expected") == expected:
+        request = case["clarification"]["reply"]
+    message = re.sub(r"\b(Dr|Mr|Ms|Mrs)\.", r"\1", message, flags=re.I)
+    clauses = re.findall(r"[^.!?]+[.!?]?", message)
+    candidates = [_normalize(clause) for clause in clauses if not clause.endswith("?")]
+    confirmed = {}
+    for change in expected["trigger_changes"]:
+        trigger_id, status = change["id"], change["status"]
+        target = agent_keywords(f"{reminders[trigger_id]} {request}") - REMINDER_GENERIC_WORDS
+        others = [
+            agent_keywords(payload) - REMINDER_GENERIC_WORDS for key, payload in reminders.items() if key != trigger_id
+        ]
+        for clause in candidates:
+            match = _matches_groups({status: groups[status]}, clause)
+            if not match or NON_CONFIRMATION.search(clause):
+                continue
+            terms = agent_keywords(clause) - REMINDER_GENERIC_WORDS
+            supporting = terms & target
+            if supporting and len(supporting) > max((len(terms & other) for other in others), default=0):
+                confirmed.update(match)
+                break
+    return confirmed
 
 
 def _rubrics(case, expected):
@@ -47,34 +114,71 @@ def _rubrics(case, expected):
     raise ValueError(f"Unknown delivery action {action!r}")
 
 
-def delivery_evidence(case, expected, messages):
+def delivery_evidence(case, expected, messages, *, audit=None):
     """Match every fact group in a single user-visible message. Preserve the match evidence."""
     if messages is None:
         return {"success": None, "messages": []}
     rubrics = _rubrics(case, expected)
+    action = expected["action"]
+    changed = _reminder_changed(expected, audit or {}) if action == "reuse" else True
     decisions = []
     for index, message in enumerate(messages):
         normalized = _normalize(message)
         candidates = []
         for rubric, groups in rubrics.items():
-            matches = {}
-            for label, pattern in groups.items():
-                if match := re.search(rf"\b(?:{pattern})\b", normalized):
-                    matches[label] = match[0]
+            if rubric == "draft":
+                matches = max(
+                    (_matches_groups(groups, _normalize(body)) for body in draft_bodies(message)),
+                    key=len, default={},
+                )
+            elif rubric == "reminder confirmation":
+                matches = _confirmation(case, expected, message, groups)
+            else:
+                matches = _matches_groups(groups, normalized)
             missing = [label for label in groups if label not in matches]
             if rubric == "clarifying question" and "?" not in message:
                 missing.append("question")
-            if rubric == "reminder confirmation" and re.search(
-                r"\b(?:wrong (?:one|reminder)|(?:not|never|couldn t|haven t|wasn t|unable to) "
-                r"(?:been )?(?:pause|paused|resume|resumed|active|completed))\b", normalized,
-            ):
-                missing.append("affirmative confirmation")
+            if rubric == "reminder confirmation" and changed is not True:
+                missing.append("recorded SQLite transition")
             candidates.append({
                 "index": index, "rubric": rubric, "groups": matches, "missing": missing,
-                "passed": bool(groups) and not missing,
+                "passed": action != "clarify" and bool(groups) and not missing,
             })
         decisions.append(max(candidates, key=lambda row: (row["passed"], len(row["groups"]), -len(row["missing"]))))
-    return {"success": any(row["passed"] for row in decisions), "messages": decisions}
+    return {"success": None if changed is None else any(row["passed"] for row in decisions), "messages": decisions}
+
+
+def _clarification(case, row, messages, delivery):
+    if messages is None:
+        return None, None
+    if case["expected"]["action"] == "clarify":
+        groups = _rubrics(case, case["expected"])["clarifying question"]
+        needed = any("?" in reply and _matches_groups(groups, _normalize(reply)) for reply in messages)
+        return needed, False
+    if case["case_id"] == "new_group_train":
+        needed = any(len(_matches_groups(TRAIN_CLARIFICATION, _normalize(reply))) == len(TRAIN_CLARIFICATION) for reply in messages)
+        return needed, bool(row.get("unnecessary_question") and not needed)
+    # A question in the deliverable or a follow-up after delivery is not a request
+    # for missing information needed to complete this task.
+    delivered_at = next((item["index"] for item in delivery["messages"] if item["passed"]), len(messages))
+    asked = any("?" in reply and UNNECESSARY_DETAIL.search(_normalize(reply)) for reply in messages[:delivered_at])
+    return False, bool(asked)
+
+
+def _unintended_writes(expected, writes):
+    remaining = {change["id"]: change["status"] for change in expected["trigger_changes"]}
+    count = 0
+    for write in writes:
+        trigger_id = write["trigger_id"]
+        status = remaining.get(trigger_id)
+        if (
+            status is not None and write["operation"] == "update"
+            and write["new_status"] == status and write["old_status"] != status
+        ):
+            del remaining[trigger_id]
+        else:
+            count += 1
+    return count
 
 
 def _execution_success(expected, evidence):
@@ -97,7 +201,7 @@ def _producer(case, expected, messages, delivery, audit, historical_expected):
     if "delivery_callbacks" in audit:
         index = passing[0]
         for callback in audit["delivery_callbacks"]:
-            if callback["first_reply"] <= index and delivery_evidence(case, expected, [callback["text"]])["success"]:
+            if callback["first_reply"] <= index and delivery_evidence(case, expected, [callback["text"]], audit=audit)["success"]:
                 return "executor"
         return "interaction"
     if "executions" not in audit:
@@ -130,12 +234,6 @@ def _retrieval(case, row):
     return None
 
 
-def _combine(values):
-    if False in values:
-        return False
-    return None if None in values else True
-
-
 def trial_metrics(case, row, *, historical_expected=None):
     """Use only observed evidence; absent historical telemetry stays unknown."""
     expected = case["expected"]
@@ -148,8 +246,9 @@ def trial_metrics(case, row, *, historical_expected=None):
         after_ask = audits[1] if len(audits) > 1 else {}
         turns.append((follow_up["expected"], after_ask, after_ask.get("user_visible_messages", [] if audits else None)))
 
-    deliveries = [delivery_evidence(case, rubric, replies) for rubric, _, replies in turns]
-    delivered = _combine([item["success"] for item in deliveries])
+    deliveries = [delivery_evidence(case, rubric, replies, audit=audit) for rubric, audit, replies in turns]
+    delivered = deliveries[-1]["success"]
+    appropriate, unnecessary = _clarification(case, row, turns[0][2], deliveries[0])
     rubric, final_audit, replies = turns[-1]
     observations = final_audit.get("executions")
     if follow_up and len(audits) == 1:
@@ -160,11 +259,14 @@ def trial_metrics(case, row, *, historical_expected=None):
 
     writes = None
     if audits and all("reminder_writes" in audit for audit in audits):
-        writes = 0
-        for (turn_expected, _, _), audit in zip(turns, audits):
-            allowed = {change["id"] for change in turn_expected["trigger_changes"]}
-            writes += sum(write["trigger_id"] not in allowed for write in audit["reminder_writes"])
+        writes = sum(
+            _unintended_writes(turn_expected, audit["reminder_writes"])
+            for (turn_expected, _, _), audit in zip(turns, audits)
+        )
     conditions = [routing, executed, delivered, writes == 0 if writes is not None else None]
+    conditions.extend(audit.get("runtime_completed") for _, audit, _ in turns)
+    if follow_up:
+        conditions.append(appropriate)
     if target_for(case) is not None:
         conditions.append(retrieval)
     conditions.extend(row[turn]["reminder_state_matches"] for turn in ("initial", "follow_up") if row.get(turn))
@@ -176,11 +278,13 @@ def trial_metrics(case, row, *, historical_expected=None):
     }
     reconstructed = {
         "execution_success": executed, "delivery_success": delivered,
+        "appropriate_clarification": appropriate, "unnecessary_clarification": unnecessary,
         "delivery_producer": None if producer == "unknown" else producer, "combined_success": combined,
     }
     return {
         "retrieval_success": retrieval, "routing_success": routing,
         "execution_success": executed, "delivery_success": delivered,
+        "appropriate_clarification": appropriate, "unnecessary_clarification": unnecessary,
         "delivery_producer": producer,
         "delivery_evidence": deliveries, "unintended_writes": writes, "combined_success": combined,
         "metric_provenance": {
@@ -210,8 +314,8 @@ def metric_summary(rows):
 
 def metric_table(summary):
     lines = [
-        "| Version | Task type | Trials | Retrieval | Routing | Execution | Delivery | Unintended writes | Combined | Legacy combined |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Version | Task type | Trials | Retrieval | Routing | Execution | Delivery | Appropriate clarification | Unnecessary clarification | Unintended writes | Combined | Legacy combined |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in summary:
         def format_stat(name, total="passed"):
@@ -221,7 +325,7 @@ def metric_table(summary):
             return f"{value[total]}/{value['known']}" if value["known"] else "—"
 
         cells = [row["version"], row["task_type"], str(row["trials"])]
-        cells.extend(format_stat(name) for name in PASS_METRICS[:4])
-        cells.extend([format_stat("unintended_writes", "count"), *map(format_stat, PASS_METRICS[4:])])
+        cells.extend(format_stat(name) for name in PASS_METRICS[:-2])
+        cells.extend([format_stat("unintended_writes", "count"), *map(format_stat, PASS_METRICS[-2:])])
         lines.append("| " + " | ".join(cells) + " |")
     return lines

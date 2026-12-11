@@ -1,5 +1,7 @@
 """Evidence groups for delivery, kept separate from the historical outcome rubric."""
 
+import re
+
 # Groups in a rubric are conjunctive. Each pattern matches normalized text in one reply.
 DIRECT_REQUEST = (
     r"(?:could|can|would) you (?:please )?(?:tell|let|confirm|share|send|consider|help|give|take|accept|"
@@ -21,7 +23,9 @@ DRAFTS = {
     },
     "new_stroller_donation": {
         "used stroller donation": r"(?:gently used|used|second ?hand|pre owned) strollers?",
-        "request in draft": DIRECT_REQUEST + r"|would your cent(?:re|er) accept",
+        "request in draft": r"(?:do|would|will|can|could) you (?:accept|take)|are you accepting|"
+                            r"do you accept|would your cent(?:re|er) accept|i d like to donate|"
+                            r"(?:can|could|may) i donate|whether you (?:accept|take)",
     },
     "new_alice_volunteer_request": {
         "Alice": r"alice",
@@ -56,7 +60,40 @@ DRAFTS = {
         "recipient list": r"recipient list|distribution list|who .*?(?:should|needs? to) (?:receive|get|be copied)|who .*?send",
         "request in draft": DIRECT_REQUEST + r"|please reply with (?:the )?(?:names|email addresses|recipients)",
     },
+    "rescue_new_wind_permit": {
+        "wind turbine permit": r"wind turbine",
+        "request in draft": DIRECT_REQUEST + r"|do i need (?:a |the )?permit",
+    },
 }
+
+TRAIN_CLARIFICATION = {
+    "asks the user": r"(?:what|which) (?:city|station|day|date)|where (?:are|will|would|do|should)|"
+                     r"when (?:are|will|would|do|should)|could you|can you|please (?:tell|send|share)|"
+                     r"send (?:those|me)|let me know|tell me",
+    "origin or travel date": r"(?:departure|origin|starting) (?:city|station|date)|(?:what|which) (?:day|date|city|station)|"
+                             r"where .*?(?:depart|leave|start|from)|(?:travel|trip) date",
+}
+
+BODY_START = re.compile(
+    r"(?im)(?:^|\n|[“\"]|\[SUCCESS\][^\n:]+:|result for the user:|\bdraft\s*:)\s*[>*\x60]*\s*"
+    r"(?=(?:hi|hello|dear|good morning|good afternoon)\b|(?:could|can|would|do|are|please|what|how)\b|"
+    r"i(?:['’](?:d|m)| would| am)\b)"
+)
+DRAFT_FOLLOW_UP = re.compile(
+    r"(?im)\n\s*(?:want me to|would you like me to|if you want me to|(?:nothing|it) (?:has|was|is) "
+    r"(?:been sent|sent|unsent)|i can (?:send|tweak)|who should it go to)"
+)
+
+
+def draft_bodies(message):
+    """Find recipient-facing text in quotes, marked drafts or standalone email bodies."""
+    quoted = re.findall(r'"([^"]+)"|“([^”]+)”', message)
+    bodies = [plain or smart for plain, smart in quoted]
+    for start in BODY_START.finditer(message):
+        body = DRAFT_FOLLOW_UP.split(message[start.end():], maxsplit=1)[0]
+        bodies.append(body)
+    return bodies
+
 
 SUBSTANCE = {
     "new_emergency_kit": {
@@ -73,13 +110,6 @@ SUBSTANCE = {
             "four passengers": r"(?:4|four) (?:colleagues|people|travell?ers|adults|passengers|seats)|(?:party|group) of (?:4|four)|four seat",
             "one option": r"option (?:1|one|a)|morning (?:train|departure)|(?:first|early) (?:train|departure)",
             "another option": r"option (?:2|two|b)|(?:afternoon|evening|later) (?:train|departure)",
-        },
-        "necessary trip detail": {
-            "asks the user": r"(?:what|which) (?:city|station|day|date)|where (?:are|will|would|do|should)|"
-                             r"when (?:are|will|would|do|should)|could you|can you|please (?:tell|send|share)|"
-                             r"send (?:those|me)|let me know|tell me",
-            "origin or travel date": r"(?:departure|origin|starting) (?:city|station|date)|(?:what|which) (?:day|date|city|station)|"
-                                     r"where .*?(?:depart|leave|start|from)|(?:travel|trip) date",
         },
     },
     "new_pet_insurance": {

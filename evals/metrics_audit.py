@@ -20,19 +20,27 @@ def _load_cases():
     }
 
 
-def historical_rubric(saved):
-    """Read the fixture text actually used by the historical deterministic executor."""
+def historical_cases(saved):
+    """Read the cases originally supplied to the saved run, when available."""
     sha = saved.get("source_sha", "")
     if not re.fullmatch(r"[0-9a-f]{7,40}", sha):
         return {}
-    try:
-        contents = subprocess.check_output(
-            ["git", "show", f"{sha}:evals/fixtures/cases.json"],
-            cwd=FIXTURES.parents[2], stderr=subprocess.DEVNULL,
-        )
-    except subprocess.CalledProcessError:
-        return {}
-    return {case["case_id"]: case["expected"] for case in json.loads(contents)["cases"]}
+    cases = {}
+    for fixture in (FIXTURES, RESCUE_FIXTURES, HELDOUT_FIXTURES, BLIND_FIXTURES):
+        try:
+            contents = subprocess.check_output(
+                ["git", "show", f"{sha}:evals/fixtures/{fixture.name}"],
+                cwd=FIXTURES.parents[2], stderr=subprocess.DEVNULL,
+            )
+        except subprocess.CalledProcessError:
+            continue
+        cases.update((case["case_id"], case) for case in json.loads(contents)["cases"])
+    return cases
+
+
+def historical_rubric(saved):
+    """Read the fixture text actually used by the historical deterministic executor."""
+    return {case_id: case["expected"] for case_id, case in historical_cases(saved).items()}
 
 
 def regrade_metrics(saved, cases, source, *, historical=None):
@@ -58,7 +66,8 @@ def report_markdown(report):
         "# Independent metrics regrade", "",
         f"Source `{report['source']}`.", "",
         *metric_table(report["summary"]), "",
-        "Pass counts are over trials with known evidence. Unintended writes are total committed off-target mutations "
+        "Pass counts are over trials with known evidence. Unintended writes include off-target mutations "
+        "and repeated or reversed state transitions "
         "over trials with a write log. A dash marks a metric with no applicable or recorded evidence. Historical "
         "combined is the saved outcome. New combined is unavailable when a required metric is missing.",
         "",
@@ -132,7 +141,9 @@ def audit_reports(sources: list[Path], output: Path, sample: Path | None):
     samples = []
     for source in sources:
         saved = json.loads(source.read_text(encoding="utf-8"))
-        report, selected = regrade_metrics(saved, cases, source.name, historical=historical_rubric(saved))
+        original = historical_cases(saved)
+        historical = {case_id: case["expected"] for case_id, case in original.items()}
+        report, selected = regrade_metrics(saved, {**cases, **original}, source.name, historical=historical)
         samples.extend(selected)
         stem = f"{source.stem}-metrics-regraded"
         _write_new(output / f"{stem}.json", json.dumps(report, separators=(",", ":")) + "\n")
