@@ -87,3 +87,40 @@ history and tool schemas, at four bytes per token. Prices passed to the CLI
 are unverified USD per million tokens. The commands above use $1 input and $5
 output for `anthropic/claude-haiku-5.5`. Use $3 input and $15 output for
 `anthropic/claude-sonnet-5.5` to reproduce the second estimate.
+
+## Saved Haiku pilot and calibrated estimates
+
+The first provider artifacts, `live-provider-1be55a8.json` and `.md`, are
+retained as recorded from fixture v2. Their turn grades and dispatch events
+can be audited, but they cannot recover model wording, tool arguments, mailbox
+retrievals, or SQLite before/after rows. Fixture v3 spells out the two
+draft-only tasks and adds independent mailbox search terms and answer checks.
+
+New trial reports record each model reply up to 500 characters, tool calls
+with arguments, every user-visible reply, executor observations, and SQLite
+snapshots. Routing scores the first accepted dispatch, and each turn reports
+extra dispatches separately. A preferred outcome requires an observed retrieval
+of the correct thread and an answer supported by the fixture. Draft outcomes
+require an actual completion from a newly created agent.
+
+```sh
+export PATH=/opt/homebrew/opt/node@22/bin:$PATH
+openpoke_python=/Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python
+pilot=evals/results/live-provider-1be55a8.json
+reference=evals/results/live-dry-23a2f51.json
+"$openpoke_python" -m evals.run audit-pilot "$pilot" \
+  --input-price-per-million 0.10 --output-price-per-million 0.50
+"$openpoke_python" -m evals.run live --model anthropic/claude-haiku-5.5 \
+  --cases pilot --sizes 10,500 --runs 1 --dry-run \
+  --calibrate-from "$pilot" --calibration-reference "$reference" \
+  --input-price-per-million 0.10 --output-price-per-million 0.50
+```
+
+For the full projection, specify `--cases all --sizes 2,10,100,500 --runs 3`
+and add `--estimate-only`. Calibration pairs the recorded provider pilot with
+its original scripted run by case, version, roster size, and position. It
+corrects call counts, prompt growth across turns, and prompt token density,
+and uses the observed output tokens per call. For unmeasured sizes it
+interpolates over log roster size and clamps outside 10–500. This is a budget
+projection based on first-pilot behavior. Provider-reported cost and cost
+computed from returned tokens at the CLI prices are separate fields.

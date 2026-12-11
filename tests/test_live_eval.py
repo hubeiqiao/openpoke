@@ -2,10 +2,15 @@ import asyncio
 import json
 import os
 
+import pytest
+
+from evals.calibration import Calibration
 from evals.live import MeteredClient, Price, estimate, live_markdown, run_matrix, summarize
 from evals.offline import FIXTURES
+from evals.pilot_audit import regrade_saved
 from evals.run import PILOT_CASES
-from evals.scenario import Execution, grade
+from evals.sandbox import load_version
+from evals.scenario import Execution, ScriptedExecutor, grade
 
 
 def _cases(*ids):
@@ -37,30 +42,43 @@ def test_dry_run_uses_real_versions_and_grades_clarification_and_execution(monke
 
     first_sizes = {row["version"]: row["calls"][0]["prompt_bytes"] for row in rows if row["task_type"] == "preferred_reuse"}
     assert first_sizes["upstream"] > first_sizes["last8"]
-    assert all(call["cost"] is None and call["prompt_tokens"] is None for row in rows for call in row["calls"])
+    assert all(call["billed_cost"] is None and call["prompt_tokens"] is None for row in rows for call in row["calls"])
     cost = estimate(rows, Price(1, 5))
     assert (cost["trials"], cost["model_calls"]) == (12, 39)
-    assert estimate(rows, Price(3, 15), 3)["estimated_usd"] == cost["estimated_usd"] * 9
+    assert estimate(rows, Price(3, 15), 3)["estimated_usd"] == pytest.approx(cost["estimated_usd"] * 9)
     report = summarize(rows, versions, "scripted-model", cost, dry_run=True)
-    assert report["actual_usage"]["cost"] == {"total": None, "calls_reported": 0}
+    assert report["actual_usage"]["billed_cost"] == {"total": None, "calls_reported": 0}
     assert all(case["change"] == {"routing": "unchanged", "outcome": "unchanged"} for case in report["cases"])
     assert "ambiguous_alice_form" in live_markdown(report)
     assert len(PILOT_CASES) == 10
+    drafts = [row for row in rows if row["case_id"] == "new_bike_tuneup"]
+    for row in drafts:
+        assert not row["unnecessary_question"]
+        assert any("Saturday appointments?" in text for text in row["final_user_visible_messages"])
+        assert row["audit"][0]["executions"][0]["operation"] == "complete_task"
+        assert any(reply["tool_calls"] for call in row["calls"] for reply in call["model_replies"])
 
 
 def test_meter_records_returned_usage_and_handles_missing_prices():
     async def fixture_transport(**kwargs):
         return {
-            "choices": [{"message": {"content": "An answer."}}],
+            "choices": [{"message": {"content": "A" * 550, "tool_calls": [{
+                "id": "lookup", "function": {"name": "search_agents", "arguments": '{"query":"Ottawa"}'},
+            }]}}],
             "usage": {"prompt_tokens": 110, "completion_tokens": 12, "cost": 0.00017},
         }
 
-    meter = MeteredClient(fixture_transport)
+    meter = MeteredClient(fixture_transport, Price(0.1, 0.5))
     result = asyncio.run(meter(messages=[{"role": "user", "content": "Test"}], system="System", tools=[]))
     [call] = meter.calls
-    assert result["usage"]["cost"] == call["cost"] == 0.00017
+    assert result["usage"]["cost"] == call["billed_cost"] == 0.00017
     assert (call["prompt_tokens"], call["completion_tokens"]) == (110, 12)
     assert call["prompt_bytes"] > 0
+    assert call["computed_cost"] == Price(0.1, 0.5).cost(110, 12)
+    assert call["model_replies"] == [{
+        "text": "A" * 500,
+        "tool_calls": [{"id": "lookup", "name": "search_agents", "arguments": {"query": "Ottawa"}}],
+    }]
     assert estimate([{"calls": [call]}], None)["estimated_usd"] is None
 
 
@@ -80,3 +98,49 @@ def test_grader_separates_preferred_reuse_from_mailbox_outcome():
     [ambiguous] = _cases("ambiguous_alice_form")
     unrelated = grade(ambiguous, ambiguous["expected"], [], [], ["What city are you in?"], {}, {}, True, set())
     assert not unrelated["routing"] and not unrelated["outcome"]
+
+
+@pytest.mark.parametrize(("case_id", "query", "answer"), [
+    ("landlord_threads_no_overlap", "Did the Ottawa landlord get back to us?", "Lena suggested Sept 6."),
+    ("alice_childcare_invoice", "Find Alice's revised childcare invoice", "Alice attached a $410 invoice."),
+    ("kayak_waiver_reply", "Any reply about the tandem kayak waiver?", "It is one waiver per person."),
+])
+def test_mailbox_lookup_and_reuse_retry_are_independent_of_final_answer(tmp_path, case_id, query, answer):
+    [case] = _cases(case_id)
+    expected = case["expected"]
+    target = expected["preferred_agent"]
+    dispatched = [{"stage": "submitted", "agent_name": target, "action": "reuse"}] * 2
+    with load_version("fix", tmp_path, "scripted-model") as lab:
+        executor = ScriptedExecutor(lab, case)
+        result = executor.execute(target, json.dumps({"operation": "read_thread", "query": query}))
+        assert result.success
+        assert executor.observations[0].detail == expected["thread_id"]
+        correct = grade(case, expected, dispatched, executor.observations, [answer], {}, {}, True, {target})
+        assert correct["routing"] and correct["outcome"] and correct["extra_dispatches"] == 1
+        failed_callback = grade(case, expected, dispatched, executor.observations, [], {}, {}, False, {target})
+        assert failed_callback["routing"] and not failed_callback["outcome"]
+        absent = executor.execute(target, json.dumps({"operation": "read_thread", "query": "zucchini recipe"}))
+        assert not absent.success
+        assert result.response not in absent.response
+
+
+def test_saved_pilot_regrade_and_calibration_use_observed_evidence():
+    root = FIXTURES.parent.parent / "results"
+    provider = json.loads((root / "live-provider-1be55a8.json").read_text())
+    reference = json.loads((root / "live-dry-23a2f51.json").read_text())
+    cases = json.loads(FIXTURES.read_text())["cases"]
+    price = Price(0.1, 0.5)
+    audit = regrade_saved(provider, cases, price)
+    landlord = [row for row in audit["trials"] if row["case_id"] == "landlord_threads_no_overlap"]
+    assert len(landlord) == 6
+    assert all(row["regraded_routing"] and row["outcome"] is None for row in landlord)
+    bike = [row for row in audit["trials"] if row["case_id"] == "new_bike_tuneup"]
+    assert all(not row["regraded_routing"] and row["outcome"] is False for row in bike)
+    assert audit["usage"]["billed_cost"] == 0
+    assert audit["usage"]["computed_cost"] == pytest.approx(0.345009)
+    calibration = Calibration.from_reports(provider, reference)
+    replay = estimate(reference["trials"], price, calibration=calibration)
+    assert replay["model_calls"] == 407
+    assert replay["prompt_tokens_estimate"] == 3035755
+    assert replay["completion_tokens_estimate"] == 82867
+    assert replay["estimated_usd"] == pytest.approx(0.345009)

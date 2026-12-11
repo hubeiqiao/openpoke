@@ -58,6 +58,7 @@ def _select_cases(requested, cases):
 
 
 def _live(args, sha: str, parser):
+    from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
@@ -79,13 +80,27 @@ def _live(args, sha: str, parser):
     price = Price(*rates) if rates[0] is not None else None
     if not (args.dry_run or args.estimate_only) and price is None:
         parser.error("Live requests require both prices for the preflight estimate")
+    calibration = None
+    if bool(args.calibrate_from) != bool(args.calibration_reference):
+        parser.error("Supply both --calibrate-from and --calibration-reference")
+    if args.calibrate_from:
+        try:
+            calibration = Calibration.from_reports(
+                json.loads(args.calibrate_from.read_text(encoding="utf-8")),
+                json.loads(args.calibration_reference.read_text(encoding="utf-8")),
+            )
+            if calibration.model != args.model or not set(versions) <= {version for version, _ in calibration.rates}:
+                raise ValueError("Calibration must cover the requested model and versions")
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
 
     repeats = 1 if args.estimate_only or not args.dry_run else args.runs
     scripted = asyncio.run(run_matrix(cases, versions, sizes, repeats, args.model))
-    budget = estimate(scripted, price, args.runs if repeats == 1 else 1)
+    budget = estimate(scripted, price, args.runs if repeats == 1 else 1, calibration)
     if args.estimate_only or not args.dry_run:
         print(cost_line(args.model, budget), flush=True)
-        print("Estimate uses scripted serialized UTF-8 sizes at four bytes per token. Prices are unverified.", flush=True)
+        method = budget["calibration_method"] or "Scripted serialized UTF-8 sizes at four bytes per token"
+        print(f"Estimate method · {method}. Prices are supplied by the caller.", flush=True)
     if args.estimate_only:
         return
     rows = scripted
@@ -94,12 +109,29 @@ def _live(args, sha: str, parser):
         key = os.environ.get("OPENROUTER_API_KEY")
         if not key:
             parser.error("Set OPENROUTER_API_KEY for a provider run, or use --dry-run")
-        rows = asyncio.run(run_matrix(cases, versions, sizes, args.runs, args.model, api_key=key))
+        rows = asyncio.run(run_matrix(cases, versions, sizes, args.runs, args.model, api_key=key, price=price))
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
     report.update(source_sha=sha, fixture_version=fixtures["version"])
     suffix = "dry" if args.dry_run else "provider"
     _write(f"live-{suffix}-{sha}", result_json(report), live_markdown(report))
     print(live_overview(report), end="")
+
+
+def _audit(args, parser):
+    from .live import Price
+    from .pilot_audit import audit_markdown, regrade_saved
+
+    rates = args.input_price_per_million, args.output_price_per_million
+    if not all(math.isfinite(value) and value >= 0 for value in rates):
+        parser.error("Supply two nonnegative finite prices")
+    pilot = json.loads(args.pilot.read_text(encoding="utf-8"))
+    if pilot["dry_run"]:
+        parser.error("Supply a saved provider pilot")
+    cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
+    report = regrade_saved(pilot, cases, Price(*rates))
+    table = audit_markdown(report)
+    _write(f"audit-{args.pilot.stem}", result_json(report), table)
+    print(table.split("## Trial-level decisions", 1)[0], end="")
 
 
 def main() -> None:
@@ -117,13 +149,21 @@ def main() -> None:
     live.add_argument("--estimate-only", action="store_true")
     live.add_argument("--input-price-per-million", type=float)
     live.add_argument("--output-price-per-million", type=float)
+    live.add_argument("--calibrate-from", type=Path)
+    live.add_argument("--calibration-reference", type=Path)
+    audit = modes.add_parser("audit-pilot")
+    audit.add_argument("pilot", type=Path)
+    audit.add_argument("--input-price-per-million", type=float, required=True)
+    audit.add_argument("--output-price-per-million", type=float, required=True)
     args = parser.parse_args()
 
     sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
     if args.mode == "offline":
         _offline(sha, args.experiments)
-    else:
+    elif args.mode == "live":
         _live(args, sha, live)
+    else:
+        _audit(args, audit)
 
 
 if __name__ == "__main__":

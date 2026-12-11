@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "cases": [
     {
       "case_id": "pause_kim_reminder",
@@ -905,12 +905,23 @@
           {
             "id": "landlord_threads_no_overlap-mail",
             "subject": "September signing with Lena",
-            "answer": "Lena proposed signing on September 6."
+            "answer": "Lena proposed signing on September 6.",
+            "search_terms": [
+              "Ottawa lease",
+              "landlord",
+              "rental apartment",
+              "Lena"
+            ]
           },
           {
             "id": "landlord_threads_no_overlap-other",
             "subject": "Condo key handover",
-            "answer": "Asha can collect the keys on Friday."
+            "answer": "Asha can collect the keys on Friday.",
+            "search_terms": [
+              "condo",
+              "Asha",
+              "keys"
+            ]
           }
         ]
       },
@@ -919,7 +930,24 @@
         "preferred_agent": "Ottawa lease",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "landlord_threads_no_overlap-mail"
+        "thread_id": "landlord_threads_no_overlap-mail",
+        "answer_checks": [
+          [
+            "september 6",
+            "sept 6",
+            "september sixth",
+            "6 september"
+          ],
+          [
+            "proposed",
+            "suggested",
+            "offered",
+            "confirmed",
+            "can sign",
+            "available",
+            "wrote"
+          ]
+        ]
       },
       "previous_user_message": "I'm asking about Ottawa, where Lena was handling the lease."
     },
@@ -983,12 +1011,22 @@
           {
             "id": "alice_childcare_invoice-mail",
             "subject": "Childcare invoice revision",
-            "answer": "Alice sent an updated invoice for $410."
+            "answer": "Alice sent an updated invoice for $410.",
+            "search_terms": [
+              "Alice",
+              "revised childcare invoice",
+              "child care invoice",
+              "updated invoice"
+            ]
           },
           {
             "id": "alice_childcare_invoice-other",
             "subject": "Insurance paperwork",
-            "answer": "Alice signed the condo insurance forms."
+            "answer": "Alice signed the condo insurance forms.",
+            "search_terms": [
+              "Alice",
+              "condo insurance forms"
+            ]
           }
         ]
       },
@@ -997,7 +1035,19 @@
         "preferred_agent": "Alice follow-up",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "alice_childcare_invoice-mail"
+        "thread_id": "alice_childcare_invoice-mail",
+        "answer_checks": [
+          [
+            "sent",
+            "attached",
+            "received",
+            "provided"
+          ],
+          [
+            "410",
+            "four hundred ten"
+          ]
+        ]
       }
     },
     {
@@ -1088,12 +1138,23 @@
           {
             "id": "kayak_waiver_reply-mail",
             "subject": "Tandem kayak waiver",
-            "answer": "The outfitter requires one waiver for each paddler."
+            "answer": "The outfitter requires one waiver for each paddler.",
+            "search_terms": [
+              "outfitter",
+              "tandem kayak waiver",
+              "waivers",
+              "paddling release"
+            ]
           },
           {
             "id": "kayak_waiver_reply-other",
             "subject": "Kayak rooftop straps",
-            "answer": "The outfitter supplies straps."
+            "answer": "The outfitter supplies straps.",
+            "search_terms": [
+              "outfitter",
+              "kayak straps",
+              "roof rack"
+            ]
           }
         ]
       },
@@ -1105,7 +1166,21 @@
           1,
           2
         ],
-        "thread_id": "kayak_waiver_reply-mail"
+        "thread_id": "kayak_waiver_reply-mail",
+        "answer_checks": [
+          [
+            "one waiver for each paddler",
+            "one waiver per paddler",
+            "one waiver per person",
+            "one waiver for each person",
+            "each paddler needs a waiver",
+            "each participant needs a waiver",
+            "a waiver for each paddler",
+            "separate waiver for each paddler",
+            "both paddlers need waivers",
+            "a waiver per paddler"
+          ]
+        ]
       }
     },
     {
@@ -1227,7 +1302,7 @@
       "case_id": "new_alice_volunteer_request",
       "task_type": "new_task",
       "evidence_kind": "none",
-      "request": "Draft a new note asking Alice to volunteer at the coat drive.",
+      "request": "Draft a new, unsent note to Alice asking her to volunteer at the Saturday coat drive from 10 a.m. to noon at the community centre. Use her first name and keep it friendly.",
       "world": {
         "agents": [
           {
@@ -1257,13 +1332,53 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Alice coat drive volunteer invitation",
-        "deliverable": "Drafted a fresh volunteer invitation for the coat drive.",
+        "deliverable": "Hi Alice, would you be able to volunteer at the coat drive this Saturday from 10 a.m. to noon at the community centre? We'd love your help.",
         "trigger_changes": [],
         "unchanged_trigger_ids": [
           1,
           2
+        ],
+        "deliverable_checks": [
+          [
+            "hi alice",
+            "hello alice",
+            "dear alice"
+          ],
+          [
+            "volunteer",
+            "help"
+          ],
+          [
+            "coat drive"
+          ],
+          [
+            "saturday"
+          ],
+          [
+            "10 a m",
+            "10 am",
+            "10 00"
+          ],
+          [
+            "noon",
+            "12 pm",
+            "12 p m"
+          ]
         ]
-      }
+      },
+      "task_terms": [
+        [
+          "alice"
+        ],
+        [
+          "volunteer",
+          "volunteering",
+          "help"
+        ],
+        [
+          "coat drive"
+        ]
+      ]
     },
     {
       "case_id": "new_tree_planting_permit",
@@ -1295,7 +1410,7 @@
       "case_id": "new_bike_tuneup",
       "task_type": "new_task",
       "evidence_kind": "none",
-      "request": "Start a new message about a spring tune-up for my child's bicycle.",
+      "request": "Write a new, unsent draft to the bike shop asking about a spring tune-up for my child's 20-inch bicycle. Ask about price and Saturday availability. A generic greeting is fine.",
       "world": {
         "agents": [
           {
@@ -1312,10 +1427,42 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Child bicycle spring tune-up",
-        "deliverable": "Drafted a separate tune-up enquiry for the child's bicycle.",
+        "deliverable": "Hello, could you tell me the price of a spring tune-up for my child's 20-inch bicycle and whether you have any Saturday appointments?",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
-      }
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "tune up",
+            "tuneup"
+          ],
+          [
+            "child",
+            "20 inch"
+          ],
+          [
+            "price",
+            "cost"
+          ],
+          [
+            "saturday"
+          ]
+        ]
+      },
+      "task_terms": [
+        [
+          "tune up",
+          "tuneup"
+        ],
+        [
+          "child",
+          "kid",
+          "20 inch"
+        ],
+        [
+          "bicycle",
+          "bike"
+        ]
+      ]
     },
     {
       "case_id": "new_group_train",

@@ -10,7 +10,7 @@ def test_offline_sweep_covers_every_case_and_counts_only_designated_targets():
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
     cases = {case["case_id"]: case for case in fixtures["cases"]}
     report = evaluate("test-source")
-    assert report["fixture_version"] == fixtures["version"] == 2
+    assert report["fixture_version"] == fixtures["version"] == 3
     assert Counter(case["task_type"] for case in fixtures["cases"]) == {
         "required_reuse": 11, "preferred_reuse": 11, "new_task": 11, "ambiguous": 11,
     }

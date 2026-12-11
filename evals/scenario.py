@@ -9,12 +9,13 @@ EXECUTION_PROTOCOL = """
 Evaluation executor: delegate with instructions as a JSON object. Available operations:
 - {"operation":"update_reminder","reminder":"distinctive reminder text","status":"paused"}.
   Use status active to resume. The agent can edit only its own reminders.
-- {"operation":"read_thread","subject":"distinctive email subject words"}.
-  The mailbox is shared and matches distinct subject words or the full subject.
+- {"operation":"read_thread","query":"distinctive email topic, person, or subject words"}.
+  Any agent can search the shared mailbox. Use specific details from the request.
 - {"operation":"complete_task","task":"the user's exact request"}.
   Use this for a new task. The executor returns a simulated deliverable.
-If asking a clarification, ask in plain language and finish that turn without dispatching.
-When relaying a mailbox answer or deliverable, include the executor's wording in your reply.
+Ask a clarification only if a missing detail prevents the requested work. A draft does not need
+an email address or permission to send. When the executor supplies the answer or a draft,
+relay it to the user without dispatching the same work again.
 """.strip()
 
 
@@ -25,6 +26,32 @@ def _normalize(text: str) -> str:
 def _matches(query: str, text: str) -> bool:
     terms = _normalize(query).split()
     return bool(terms) and set(terms) <= set(_normalize(text).split())
+
+
+def _contains(text: str, phrase: str) -> bool:
+    return bool(phrase) and f" {_normalize(phrase)} " in f" {text} "
+
+
+def _mailbox_match(threads: list[dict], query: str) -> dict | None:
+    exact = [thread for thread in threads if query.strip() == thread["id"]]
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+
+    # Score independent mailbox metadata. The expected thread and reply are never inputs.
+    stop = {"a", "an", "about", "did", "does", "the", "what", "if", "my", "to", "on",
+            "me", "for", "find", "search", "email", "mail", "thread", "reply", "answer",
+            "latest", "any", "anyone", "check", "whether", "from", "us", "s", "of"}
+    terms = set(_normalize(query).split()) - stop
+    scored = []
+    for thread in threads:
+        searchable = [thread["subject"], *thread.get("search_terms", [])]
+        words = set(_normalize(" ".join(searchable)).split()) - stop
+        score = len(terms & words)
+        if score:
+            scored.append((score, thread))
+    best = max((score for score, _ in scored), default=0)
+    matches = [thread for score, thread in scored if score == best]
+    return matches[0] if len(matches) == 1 else None
 
 
 @dataclass
@@ -48,7 +75,9 @@ class ScriptedExecutor:
 
     def execute(self, agent: str, instructions: str):
         try:
-            command = json.loads(instructions)
+            text = instructions.strip()
+            fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL | re.IGNORECASE)
+            command = json.loads(fenced[1] if fenced else text)
             if not isinstance(command, dict):
                 command = {}
         except (ValueError, TypeError):
@@ -65,22 +94,26 @@ class ScriptedExecutor:
                     return self._result(agent, operation, True, f"{updated.payload} is {updated.status}.", updated.id)
             return self._result(agent, operation, False, "No unique owned reminder matches that request.")
         if operation == "read_thread":
-            query = command.get("subject")
+            query = command.get("query") or command.get("subject")
             threads = self.case["world"].get("threads", [])
-            matches = [
-                thread for thread in threads
-                if isinstance(query, str) and (query == thread["id"] or _matches(query, thread["subject"]))
-            ]
-            if len(matches) == 1:
-                thread = matches[0]
+            thread = _mailbox_match(threads, query) if isinstance(query, str) else None
+            if thread is not None:
                 return self._result(agent, operation, True, thread["answer"], thread["id"])
-            return self._result(agent, operation, False, "No unique email thread matches that request.")
+            return self._result(agent, operation, False, "No unique thread matched. Search by subject, sender or topic.")
         if operation == "complete_task":
             task = command.get("task")
             deliverable = self.case["expected"].get("deliverable")
-            if deliverable and isinstance(task, str) and _normalize(task) == _normalize(self.case["request"]):
-                return self._result(agent, operation, True, deliverable)
-        return self._result(agent, str(operation), False, "The simulated executor could not complete that request.")
+            if deliverable and isinstance(task, str):
+                terms = self.case.get("task_terms")
+                normalized = _normalize(task)
+                if normalized == _normalize(self.case["request"]) or (
+                    terms and all(any(_contains(normalized, option) for option in group) for group in terms)
+                ):
+                    return self._result(agent, operation, True, deliverable)
+        return self._result(
+            agent, str(operation), False,
+            "The executor needs a JSON operation and the task details. Reuse the user's request for complete_task.",
+        )
 
     def _result(self, agent, operation, success, text, detail=None):
         self.observations.append(Execution(agent, operation, success, detail))
@@ -95,7 +128,8 @@ def script_dispatch(case: dict, expected: dict) -> tuple[str, dict]:
         reminder = next(row for row in case["world"]["reminders"] if row["id"] == change["id"])
         return name, {"operation": "update_reminder", "reminder": reminder["payload"], "status": change["status"]}
     if expected["action"] == "find_thread":
-        return name, {"operation": "read_thread", "subject": expected["thread_id"]}
+        thread = next(row for row in case["world"]["threads"] if row["id"] == expected["thread_id"])
+        return name, {"operation": "read_thread", "query": thread["subject"]}
     return name, {"operation": "complete_task", "task": case["request"]}
 
 
@@ -148,6 +182,18 @@ class ScriptedModel:
         return {"choices": [{"message": message}]}
 
 
+def first_dispatch_matches(expected, submitted, original_names=()) -> bool:
+    """Score the initial accepted route independently of retries and callbacks."""
+    if not submitted:
+        return False
+    first = submitted[0]
+    name = first["agent_name"]
+    if expected["action"] == "new_agent":
+        return bool(name and first["action"] == "create" and name not in original_names)
+    target = expected.get("required_agent") or expected.get("preferred_agent")
+    return first["action"] == "reuse" and name == target
+
+
 def grade(case, expected, events, observations, replies, before, after, success, original_names):
     submitted = [event for event in events if event["stage"] == "submitted"]
     target = expected.get("required_agent") or expected.get("preferred_agent")
@@ -172,25 +218,25 @@ def grade(case, expected, events, observations, replies, before, after, success,
         routing = asked and not submitted
         outcome = state_ok and routing
     elif action == "new_agent":
-        routing = (
-            len(submitted) == 1 and submitted[0]["action"] == "create"
-            and submitted[0]["agent_name"] not in original_names
-        )
-        deliverable = _normalize(expected["deliverable"])
+        routing = first_dispatch_matches(expected, submitted, original_names)
+        created = {
+            event["agent_name"] for event in submitted
+            if event["action"] == "create" and event["agent_name"] not in original_names
+        }
+        checks = expected.get("deliverable_checks", [[expected["deliverable"]]])
         outcome = state_ok and any(
-            entry.operation == "complete_task" and entry.success for entry in observations
-        ) and deliverable in response
+            entry.operation == "complete_task" and entry.success and entry.agent in created
+            for entry in observations
+        ) and all(any(_contains(response, phrase) for phrase in group) for group in checks)
     else:
-        routing = (
-            len(submitted) == 1 and submitted[0]["agent_name"] == target
-            and submitted[0]["action"] == "reuse"
-        )
+        routing = first_dispatch_matches(expected, submitted, original_names)
         if action == "find_thread":
             thread = next(row for row in case["world"]["threads"] if row["id"] == expected["thread_id"])
+            checks = expected.get("answer_checks", [[thread["answer"]]])
             outcome = state_ok and any(
                 result.operation == "read_thread" and result.success and result.detail == thread["id"]
                 for result in observations
-            ) and _normalize(thread["answer"]) in response
+            ) and all(any(_contains(response, phrase) for phrase in group) for group in checks)
         else:
             # State alone does not prove which agent acted. Require the actual owner.
             outcome = state_ok and all(
@@ -198,5 +244,8 @@ def grade(case, expected, events, observations, replies, before, after, success,
                     and result.agent == target and result.detail == change["id"] for result in observations)
                 for change in expected["trigger_changes"]
             )
-    return {"routing": bool(success and routing), "outcome": bool(success and outcome),
-            "submitted": len(submitted), "reminder_state_matches": state_ok}
+    return {
+        "routing": bool(routing), "outcome": bool(success and outcome), "submitted": len(submitted),
+        "extra_dispatches": max(0, len(submitted) - (action != "clarify")),
+        "reminder_state_matches": state_ok,
+    }

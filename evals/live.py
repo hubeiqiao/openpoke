@@ -34,8 +34,9 @@ def _size(value) -> int:
 class MeteredClient:
     """Capture actual request size and returned usage without logging prompt or key."""
 
-    def __init__(self, transport):
+    def __init__(self, transport, price: Price | None = None):
         self.transport = transport
+        self.price = price
         self.calls: list[dict] = []
 
     async def __call__(self, *, messages, system, tools, **kwargs):
@@ -45,19 +46,45 @@ class MeteredClient:
             "completion_bytes": 0,
             "prompt_tokens": None,
             "completion_tokens": None,
-            "cost": None,
+            "billed_cost": None,
+            "computed_cost": None,
+            "model_replies": [],
         }
         self.calls.append(call)
         try:
             payload = await self.transport(messages=messages, system=system, tools=tools, **kwargs)
         except Exception as exc:
+            call["transport_error"] = type(exc).__name__
             raise RuntimeError(f"Model transport failure ({type(exc).__name__})") from None
-        call["completion_bytes"] = _size([choice.get("message") for choice in payload.get("choices", [])])
+        messages_out = [choice.get("message") or {} for choice in payload.get("choices", [])]
+        call["completion_bytes"] = _size(messages_out)
+        for message in messages_out:
+            content = message.get("content") or ""
+            if not isinstance(content, str):
+                content = json.dumps(content, ensure_ascii=False)
+            replies = {
+                "text": content[:500],
+                "tool_calls": [],
+            }
+            for raw in message.get("tool_calls") or []:
+                function = raw.get("function") or {}
+                arguments = function.get("arguments")
+                if isinstance(arguments, str):
+                    try:
+                        arguments = json.loads(arguments)
+                    except ValueError:
+                        pass
+                replies["tool_calls"].append({
+                    "id": raw.get("id"), "name": function.get("name"), "arguments": arguments,
+                })
+            call["model_replies"].append(replies)
         usage = payload.get("usage") or {}
         for field in ("prompt_tokens", "completion_tokens", "cost"):
             value = usage.get(field)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
-                call[field] = value
+                call["billed_cost" if field == "cost" else field] = value
+        if self.price is not None and all(call[field] is not None for field in ("prompt_tokens", "completion_tokens")):
+            call["computed_cost"] = self.price.cost(call["prompt_tokens"], call["completion_tokens"])
         return payload
 
 
@@ -103,7 +130,10 @@ async def _drain_tasks(existing_tasks) -> None:
         await asyncio.gather(*tasks)
 
 
-async def run_case(lab, case, size: int, run: int, *, position: str = "first", dry_run: bool = True):
+async def run_case(
+    lab, case, size: int, run: int, *, position: str = "first", dry_run: bool = True,
+    price: Price | None = None,
+):
     """Grade initial and follow-up turns against isolated SQLite and fake mail."""
     anchor = target_name(case)
     if not anchor:
@@ -114,10 +144,14 @@ async def run_case(lab, case, size: int, run: int, *, position: str = "first", d
     original_names = {entry["name"] for entry in world["agents"]}
     executor = ScriptedExecutor(lab, case)
     fake_model = ScriptedModel(case, lab.version) if dry_run else None
-    meter = MeteredClient(fake_model or lab.client)
+    meter = MeteredClient(fake_model or lab.client, price)
     legacy = None if lab.is_fix else LegacyEvents(lab)
     callbacks = deque()
     combined_events = []
+    audit = []
+
+    def visible_messages():
+        return [text for tag, _, text in lab.conversation.iter_entries() if tag == "poke_reply"]
 
     async def collect(payload, sender_names=None):
         callbacks.append((payload, sender_names))
@@ -127,12 +161,19 @@ async def run_case(lab, case, size: int, run: int, *, position: str = "first", d
         previous_tasks = asyncio.all_tasks()
         first_event = len(legacy.events) if legacy else 0
         first_execution = len(executor.observations)
+        first_message = len(visible_messages())
+        first_call = len(meter.calls)
         if fake_model:
             fake_model.begin(expected)
         runtime = lab.runtime.InteractionAgentRuntime()
         initial = await runtime.execute(request)
         results = [initial]
         await _drain_tasks(previous_tasks)
+        initial_messages = visible_messages()[first_message:]
+        initial_events = legacy.events[first_event:] if legacy else initial.dispatch_events
+        did_dispatch = any(
+            (event["stage"] if legacy else event.stage) == "submitted" for event in initial_events
+        )
 
         # Execute completion callbacks through the same real interaction loop.
         # Keep this bounded if a provider keeps dispatching new work from callbacks.
@@ -149,13 +190,25 @@ async def run_case(lab, case, size: int, run: int, *, position: str = "first", d
             asdict(event) for result in results for event in result.dispatch_events
         ]
         combined_events.extend(events)
-        replies = [result.response for result in results]
+        replies = visible_messages()[first_message:]
+        after = snapshot(lab)
+        observations = executor.observations[first_execution:]
+        completed = all(result.success for result in results) and not callbacks
         assessment = grade(
-            case, expected, events, executor.observations[first_execution:],
-            replies, before, snapshot(lab), all(result.success for result in results) and not callbacks,
+            case, expected, events, observations,
+            replies, before, after, completed,
             original_names,
         )
-        return assessment, any("?" in reply for reply in replies), sum(
+        audit.append({
+            "call_range": [first_call, len(meter.calls)],
+            "user_visible_messages": replies,
+            "executions": [asdict(observation) for observation in observations],
+            "reminders_before": before, "reminders_after": after,
+            "runtime_completed": completed,
+        })
+        # A recipient-facing question in a delivered draft is not a user clarification.
+        asked = not did_dispatch and any("?" in reply for reply in initial_messages)
+        return assessment, asked, sum(
             getattr(result, "agent_searches", 0) for result in results
         )
 
@@ -186,10 +239,11 @@ async def run_case(lab, case, size: int, run: int, *, position: str = "first", d
         "outcome": initial["outcome"] and (not clarification or bool(follow_up and follow_up["outcome"])),
         "unnecessary_question": asked and not clarification,
         "events": combined_events, "searches": searches, "calls": meter.calls,
+        "audit": audit, "final_user_visible_messages": visible_messages(),
     }
 
 
-async def run_matrix(cases, versions, sizes, runs, model, *, api_key=None):
+async def run_matrix(cases, versions, sizes, runs, model, *, api_key=None, price=None):
     rows = []
     with TemporaryDirectory(prefix="openpoke-eval-") as temporary:
         for version in versions:
@@ -199,21 +253,27 @@ async def run_matrix(cases, versions, sizes, runs, model, *, api_key=None):
                         for run in range(1, runs + 1):
                             rows.append(await run_case(
                                 lab, case, size, run, position=("first", "last")[index % 2],
-                                dry_run=api_key is None,
+                                dry_run=api_key is None, price=price,
                             ))
     return rows
 
 
-def estimate(rows, price: Price | None, repeats: int = 1) -> dict:
+def estimate(rows, price: Price | None, repeats: int = 1, calibration=None) -> dict:
     """Use each rendered request, including re-sent history and tool schemas."""
     calls = [call for row in rows for call in row["calls"]]
     prompt = sum(math.ceil(call["prompt_bytes"] / 4) for call in calls) * repeats
     completion = sum(math.ceil(call["completion_bytes"] / 4) for call in calls) * repeats
+    calibrated = calibration.project(rows, repeats) if calibration else None
+    if calibrated:
+        prompt = calibrated["prompt_tokens_estimate"]
+        completion = calibrated["completion_tokens_estimate"]
     return {
-        "trials": len(rows) * repeats, "model_calls": len(calls) * repeats,
+        "trials": len(rows) * repeats,
+        "model_calls": calibrated["model_calls"] if calibrated else len(calls) * repeats,
         "prompt_tokens_estimate": prompt, "completion_tokens_estimate": completion,
         "estimated_usd": price.cost(prompt, completion) if price else None,
         "price": asdict(price) if price else None,
+        "calibration_method": calibrated["method"] if calibrated else None,
     }
 
 
@@ -246,7 +306,7 @@ def summarize(rows, versions, model, budget, *, dry_run):
         })
     calls = [call for row in rows for call in row["calls"]]
     actual_usage = {}
-    for key in ("prompt_tokens", "completion_tokens", "cost"):
+    for key in ("prompt_tokens", "completion_tokens", "billed_cost", "computed_cost"):
         values = [call[key] for call in calls if call[key] is not None]
         actual_usage[key] = {"total": sum(values) if values else None, "calls_reported": len(values)}
     return {
@@ -274,6 +334,13 @@ def live_overview(report):
     rows = report["trials"]
     label = "Dry run (scripted, zero provider calls)" if report["dry_run"] else "Live provider run"
     lines = [f"{label} · {report['model']} · {len(rows):,} trials", cost_line(report["model"], report["estimate"])]
+    if report["dry_run"]:
+        lines.insert(1, f"Scripted interactions observed · {sum(len(row['calls']) for row in rows):,} calls")
+    else:
+        for key, description in (("billed_cost", "Provider-reported cost"), ("computed_cost", "Token × CLI price cost")):
+            datum = report["actual_usage"][key]
+            amount = f"${datum['total']:.4f}" if datum["total"] is not None else "unavailable"
+            lines.append(f"{description} · {amount} across {datum['calls_reported']} calls")
     for version in report["versions"]:
         trials = [row for row in rows if row["version"] == version]
         routing = sum(row["routing"] for row in trials)
