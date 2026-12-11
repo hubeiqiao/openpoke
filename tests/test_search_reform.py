@@ -8,16 +8,18 @@ from evals.sandbox import load_version
 from evals.search_rescue import FIXTURES
 
 
-@pytest.mark.parametrize("version", ["fix", "fix_reform"])
+@pytest.mark.parametrize("version", ["fix", "fix_reform", "fix_guard", "fix_reform_guard"])
 def test_search_reformulation_limits_distinct_queries_per_turn(tmp_path, version):
     queries = ("flow sensor", "SENSOR FLOW", "pump impeller", "other words", "pump impeller")
     turns = []
+    reformulates = "reform" in version
 
     with load_version(version, tmp_path, "scripted") as lab:
+        assert lab.runtime.InteractionAgentRuntime.GUARD_REMINDER_UPDATES == version.endswith("_guard")
         async def model(*, messages, system, tools, **kwargs):
-            assert ("one more search" in system.lower()) == (version == "fix_reform")
+            assert ("one more search" in system.lower()) == reformulates
             search = next(tool["function"] for tool in tools if tool["function"]["name"] == "search_agents")
-            assert ("one more search" in search["description"].lower()) == (version == "fix_reform")
+            assert ("one more search" in search["description"].lower()) == reformulates
             previous = [json.loads(message["content"]) for message in messages if message["role"] == "tool"]
             index = len(previous)
             if index == len(queries):
@@ -39,9 +41,9 @@ def test_search_reformulation_limits_distinct_queries_per_turn(tmp_path, version
         asyncio.run(exercise())
     for turn in turns:
         assert [reply["status"] for reply in turn] == (
-            ["success"] * 3 + ["error"] * 2 if version == "fix_reform" else ["success"] * 5
+            ["success"] * 3 + ["error"] * 2 if reformulates else ["success"] * 5
         )
-        if version == "fix_reform":
+        if reformulates:
             assert all("ask" in reply["error"]["message"].lower() for reply in turn[-2:])
 
 

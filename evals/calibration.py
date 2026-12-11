@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import log
 
-from .sandbox import REFORM_VERSIONS
+from .sandbox import FIX_VERSIONS
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,7 @@ class Calibration:
         return cls(provider["model"], rates)
 
     def _measured_version(self, version):
-        if version in REFORM_VERSIONS and not any(label == version for label, _ in self.rates):
+        if version in FIX_VERSIONS and not any(label == version for label, _ in self.rates):
             return "fix"
         return version
 
@@ -101,7 +101,7 @@ class Calibration:
             completion += projected_calls * rates.completion_tokens_per_call
         method = "Paired pilot by version and roster size, interpolated on log roster size"
         if any(version != self._measured_version(version) for version, _ in groups):
-            method += "; unmeasured reformulation variants use the fix pilot rates"
+            method += "; unmeasured fix variants use the fix pilot rates"
         return {
             "model_calls": round(calls),
             "prompt_tokens_estimate": round(prompt),

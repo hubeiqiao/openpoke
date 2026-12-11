@@ -181,13 +181,13 @@ dispatch to a clear match or ask. The reformulation dry run deliberately
 scripts the literal query first, except in the controls. Calibration uses
 the measured fix rates for variants without their own paired pilot data.
 
-`fix_reform_guard` also checks the source user text at the reminder write
+`fix_guard` applies the safeguard alone. `fix_reform_guard` combines it with
+reformulation. Both check the source user text at the reminder write
 boundary. A guarded write needs distinctive words that identify the existing
 payload and no equally strong match from the same owner's active or paused
 reminders. Paraphrases can require confirmation even after retrieval finds the
 right owner. A callback without a linked user turn also requires confirmation.
-The guard is enabled in that variant so the ordinary fix and reformulation
-scores remain comparable.
+The ordinary fix and reformulation variants provide comparisons with the guard disabled.
 
 ## Trial checkpoints and workers
 
