@@ -43,5 +43,6 @@ server/venv/
 
 # Generated documentation / analysis artifacts
 /evals/runs-local/
+/site-local/
 server/repomix-output.txt
 server/plans/
