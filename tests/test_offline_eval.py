@@ -60,3 +60,13 @@ def test_stub_executor_resolves_paraphrased_reminder_like_a_real_agent():
             SimpleNamespace(id=2, payload="Renew library card")]
     assert [r.id for r in _closest_reminders(rows, "mahjong dues payment")] == [1]
     assert _closest_reminders(rows, "dentist") == []
+
+
+def test_stub_executor_acts_on_sole_owned_reminder_without_word_overlap():
+    from types import SimpleNamespace
+    from evals.scenario import _closest_reminders
+
+    only = [SimpleNamespace(id=1, payload="Check when to arrive")]
+    assert [r.id for r in _closest_reminders(only, "orchard shift")] == [1]
+    two = only + [SimpleNamespace(id=2, payload="Bring gloves")]
+    assert _closest_reminders(two, "orchard shift") == []
