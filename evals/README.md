@@ -11,8 +11,8 @@ python -m evals.run offline
   and stubs startup, settings and external clients.
 - `tests/test_routing_runtime.py` scripts model turns through the real
   interaction, dispatch and batch paths. The other runtime tests cover the
-  SQLite owner boundary and retain the upstream tool-error and batch-wait
-  reproductions for their later fixes.
+  SQLite owner boundary, verify the fixed tool-error reporting, and retain
+  the upstream batch-wait reproduction.
 - `evals/fixtures/cases.json` defines 44 hand-written cases across four task
   types and describes their expected outcomes.
 - `evals/selectors.py` exposes `select(world, query, recent, k, max_bytes)`.
@@ -26,7 +26,7 @@ python -m evals.run offline
   cases have designated recall targets.
 - `evals/run.py` writes `evals/results/offline-<git short sha>.*`. The committed
   reports use the base commit that was HEAD when generated. The upstream
-  baseline is `5b5f635`. The commit-2 comparison was generated on `ead1c49`.
+  baseline is `5b5f635`. The reproduction baseline (commit 1) was generated on `ead1c49`.
   The upstream Markdown is retained and its JSON groups the same observations.
 
 Byte counts cover the contents of `<active_agents>` for every variant.
@@ -85,7 +85,13 @@ history and tool schemas, at four bytes per token. Prices passed to the CLI
 are USD per million tokens. The commands above use OpenRouter's listed price for
 `anthropic/claude-haiku-5.5` on 2026-12-11: $0.10 input and $0.50 output.
 
-## Saved Haiku pilot and calibrated estimates
+## Saved Haiku runs and calibrated estimates
+
+Committed live runs: the first pilot (`live-provider-1be55a8.*`), the main 1,584-trial run
+(`live-provider-5c3b83f.*`), the 13-case stub rerun (`live-provider-cae7e88.*`), the fix rerun on the final
+code (`live-provider-2909092-fix44.*`), and the search-rescue runs. The main run predates three post-review
+fixes: search capped at 32 results, a second matching reminder per agent hidden, and a corrected retry still
+reported as failed.
 
 The first provider artifacts, `live-provider-1be55a8.json` and `.md`, are
 retained as recorded from fixture v2. Their turn grades and dispatch events

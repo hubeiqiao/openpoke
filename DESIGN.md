@@ -8,9 +8,10 @@ several AI reviewers. I then checked each implementation commit myself: I read t
 exact commit.
 
 The measurement changed my view of the problem. I expected the main failure to be a long list confusing the
-model. Up to 500 agents with Haiku, it wasn't: upstream picked the right agent about as often at 2 agents
-(58/132) as at 500 (54/132). The real problem is that an agent's name is the only thing the model sees. Cost does grow without limit, but the wrong
-choices come from missing evidence. So the fix has two jobs:
+model. The root cause turned out to be missing evidence: an agent's name is the only thing the model sees, so
+even with 2 agents upstream chose the right agent for an old reminder in only 20 of 33 trials. List growth then
+compounds it. The same score falls to 11 of 33 at 10 agents, and input tokens reach 157,300 per request at 500.
+So the fix has two jobs:
 
 1. **Bound the cost:** always show a fixed number of agents.
 2. **Show the right agent with the evidence needed to choose it.**
@@ -19,7 +20,7 @@ choices come from missing evidence. So the fix has two jobs:
 
 | Option | Why not, or why |
 |---|---|
-| Show the N most recent agents | It bounds cost, but the right agent is shown in only half the offline checks (22/44) and chosen 43% of the time live. The old agent that holds the work is exactly the one that falls out. Kept as a baseline. |
+| Show the N most recent agents | It bounds cost, but the right agent is shown in only half the offline checks (22/44) and live routing decisions stay at 43% (226/528). Ambiguous requests still change a reminder before asking in 48 of 132 trials. The old agent that holds the work is exactly the one that falls out. Kept as a baseline. |
 | Embedding search over descriptions | The OpenPoke author's explainer suggests it. It needs a vector store and an embedding call on every turn, and it still misses paraphrases when descriptions are thin. Reminder evidence was the stronger signal in this data. Embeddings are the next step for paraphrases (see Known weaknesses). |
 | Cluster or archive dormant agents | An agent that only fires a weekly reminder looks dormant, so archiving would hide exactly the agents that own long-running reminders. |
 | **Rank with evidence, cap the list, add search** | Chosen. Reminders are the strongest evidence of ownership, so they rank first, followed by keyword overlap with name and purpose, then recent use. Search covers what the list misses, and a separate create tool stops accidental duplicates. |
@@ -40,11 +41,17 @@ Smaller decisions:
   for new work: 25 of the fix's 30 live misses are of this kind. Two next steps: tell the model that reuse
   requires continuing that agent's work, not just sharing its topic; and rank by similarity to the agent's
   recent work, not only its first instruction.
-- **Ambiguity marked in code.** When two shown reminders both match, the code should mark them as ambiguous
-  rather than rely on the model to notice.
+- **Ambiguity marked in code.** The list now shows how many reminders match for each agent, but the model still
+  decides whether to ask. All 5 remaining early changes came from one case, "pickup" against "pick up". Next:
+  normalise common word forms, and refuse a change in code while two candidate records match.
 - **Paraphrases with no shared words.** Offline, 4 of 44 checks miss for this reason, for example "landlord"
   versus "Ottawa lease". Embeddings over each agent's purpose and recent activity log are the natural addition,
   measured with the same evaluator.
+- **Search as the safety net.** In the main run the right agent was almost always among the 8 shown, so the
+  model searched in only 6 of 528 trials. A dedicated set hides the agent behind a paraphrase: the fix searched
+  in 31 of 48 trials but found the agent in only 7 of 42, because it searches with the user's words. It asked
+  instead of guessing, so the failure is safe, but keyword search is the weak point. Semantic matching belongs here
+  first.
 - **Wider evaluation.** The next runs should cover more models, 2,000 agents live, and real execution agents
   instead of stubs.
 
@@ -59,5 +66,6 @@ Smaller decisions:
 ## What the evaluation taught me
 
 The evaluator needed as much checking as the fix. Reading pilot traces by hand found three grading bugs, listed
-in [SUBMISSION.md](SUBMISSION.md), and a cost estimate 3.25× too low. The full run took 7 hours with no progress
-output; next time I'd write results to disk as they finish and run trials in parallel.
+in [SUBMISSION.md](SUBMISSION.md), and a cost estimate 3.25× too low. My first search-rescue set was also built
+wrong: it hid the target among 100 identical reminders, so asking was the right answer. The main run took 7 hours
+with no progress output, so the harness now writes each trial as it finishes and runs trials in parallel.
