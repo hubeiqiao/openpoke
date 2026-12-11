@@ -435,4 +435,16 @@ def live_markdown(report):
             "The legacy controls have no search tool. The create case has no target to find.", "",
             *rescue_table(rescue, by_case=True),
         ])
+    if provenance := report.get("provenance"):
+        versions = ", ".join(provenance["versions"])
+        case_sets = ", ".join(provenance["case_sets"])
+        lines.extend([
+            "", "## Run provenance", "",
+            f"- Commit `{provenance['commit']}`",
+            f"- Versions `{versions}`",
+            f"- Case sets `{case_sets}`",
+            f"- Source fingerprint `{provenance['source_fingerprint']}`",
+            "", "| Case | Case fingerprint |", "| --- | --- |",
+        ])
+        lines.extend(f"| `{case}` | `{digest}` |" for case, digest in provenance["case_fingerprints"].items())
     return "\n".join(lines) + "\n"

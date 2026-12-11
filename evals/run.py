@@ -65,12 +65,12 @@ def _select_cases(requested, cases, rescue_cases=(), heldout_cases=(), blind_cas
         raise ValueError(f"Unknown case: {exc.args[0]}") from None
 
 
-def _live_run_label(requested, cases, model, versions, sizes, runs):
+def _live_run_label(requested, cases, model, versions, sizes, runs, *, source_hash=None):
     from .trials import case_fingerprint, source_fingerprint
 
     selectors = _case_selectors(requested)
     case_set = "-".join(selectors) if set(selectors) <= CASE_GROUPS else "custom"
-    identity = ([case_fingerprint(case) for case in cases], source_fingerprint(), model, versions, sizes, runs)
+    identity = ([case_fingerprint(case) for case in cases], source_hash or source_fingerprint(), model, versions, sizes, runs)
     digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()[:12]
     return f"{case_set}-{digest}"
 
@@ -79,6 +79,7 @@ def _live(args, sha: str, parser):
     from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
     from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
+    from .trials import case_fingerprint, source_fingerprint
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
     rescue_fixtures = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
@@ -123,15 +124,19 @@ def _live(args, sha: str, parser):
             parser.error(str(exc))
 
     suffix = "dry" if args.dry_run else "provider"
-    label = _live_run_label(args.cases, cases, args.model, versions, sizes, args.runs)
+    source_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    source_hash = source_fingerprint()
+    label = _live_run_label(args.cases, cases, args.model, versions, sizes, args.runs, source_hash=source_hash)
     stem = f"live-{suffix}-{sha}-{label}"
     journal = (args.journal or ROOT / "evals" / "results" / f"{stem}.jsonl").resolve()
     if journal.suffix != ".jsonl":
         parser.error("The trial journal must have a .jsonl suffix")
     if args.journal:
         stem = f"{stem}-{journal.stem}"
-    source_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    tracking = {"journal": journal, "source_sha": source_sha, "progress": lambda line: print(line, flush=True)}
+    tracking = {
+        "journal": journal, "source_sha": source_sha, "source_hash": source_hash,
+        "progress": lambda line: print(line, flush=True),
+    }
     repeats = 1 if args.estimate_only or not args.dry_run else args.runs
     scripted = asyncio.run(run_matrix(
         cases, versions, sizes, repeats, args.model, jobs=args.jobs,
@@ -155,6 +160,11 @@ def _live(args, sha: str, parser):
         ))
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
     report.update(source_sha=sha, fixture_version=fixtures["version"], case_set=_case_selectors(args.cases))
+    report["provenance"] = {
+        "commit": source_sha, "versions": list(versions), "case_sets": report["case_set"],
+        "source_fingerprint": source_hash,
+        "case_fingerprints": {case["case_id"]: case_fingerprint(case) for case in cases},
+    }
     if report["search_rescue"]["by_case"]:
         report["search_rescue"]["fixture_version"] = rescue_fixtures["version"]
         heldout_ids = {case["case_id"] for case in heldout_fixtures["cases"]}

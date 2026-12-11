@@ -56,7 +56,7 @@ def _trial_key(row):
 
 
 @contextmanager
-def _journal(path, source_sha, model, dry_run):
+def _journal(path, source_sha, model, dry_run, source_hash=None):
     """Lock one journal and discard an interrupted final, unterminated record."""
     if path is None:
         yield {}, lambda row, case_hash: None
@@ -64,7 +64,7 @@ def _journal(path, source_sha, model, dry_run):
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    source_hash = source_fingerprint()
+    source_hash = source_hash or source_fingerprint()
     scope = (source_sha, source_hash, model, dry_run)
     with path.open("a+b") as stream:
         try:
@@ -168,7 +168,7 @@ def _reprice(row, price):
 
 async def run_matrix(
     cases, versions, sizes, runs, model, *, api_key=None, price=None, jobs=1,
-    journal=None, source_sha=None, progress=None,
+    journal=None, source_sha=None, source_hash=None, progress=None,
 ):
     """Grade trials, journal completions, and return rows in requested matrix order."""
     if jobs < 1:
@@ -184,7 +184,7 @@ async def run_matrix(
 
     completed = {}
     case_hashes = {case["case_id"]: case_fingerprint(case) for case in cases}
-    with _journal(journal, source_sha, model, api_key is None) as (saved, append):
+    with _journal(journal, source_sha, model, api_key is None, source_hash) as (saved, append):
         def record(spec, row, status):
             completed[spec.key] = row
             if progress:

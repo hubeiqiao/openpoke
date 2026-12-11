@@ -232,6 +232,15 @@ readable. A partial final line from an interruption is discarded on resume.
 trial has its own imports, roster, SQLite database and event loop. Final
 reports follow matrix order regardless of worker completion order.
 
+For a paid run, export `OPENROUTER_API_KEY` in the calling shell and invoke
+`scripts/frozen_run.sh COMMIT` followed by the live evaluator arguments. Set
+`PYTHON` to the path of the Python interpreter with OpenPoke's dependencies
+when needed. The wrapper checks for a clean source checkout, gives the run a
+unique journal, and copies its reports and journal back from the detached
+checkout. A failed run also preserves any journal it wrote. Each Markdown
+report records the full commit, versions, case sets, and the same source and
+case fingerprints used by the journal.
+
 ```sh
 python -m evals.run live --model anthropic/claude-haiku-5.5 \
   --cases all search_rescue --versions upstream,last8,fix \
