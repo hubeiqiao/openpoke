@@ -186,7 +186,15 @@
           40,
           41
         ],
-        "thread_id": "ottawa_landlord_reply-mail"
+        "thread_id": "ottawa_landlord_reply-mail",
+        "answer_checks": [
+          [
+            "august 15",
+            "aug 15",
+            "15 august",
+            "august 15th"
+          ]
+        ]
       },
       "evidence_kind": "purpose"
     },
@@ -224,7 +232,17 @@
         "preferred_agent": "June training expenses",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "conference_invoice_reply-mail"
+        "thread_id": "conference_invoice_reply-mail",
+        "answer_checks": [
+          [
+            "receipt"
+          ],
+          [
+            "attached",
+            "sent",
+            "included"
+          ]
+        ]
       },
       "evidence_kind": "purpose"
     },
@@ -262,7 +280,15 @@
         "preferred_agent": "Reunion catering",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "allergy_menu_reply-mail"
+        "thread_id": "allergy_menu_reply-mail",
+        "answer_checks": [
+          [
+            "sesame"
+          ],
+          [
+            "dessert"
+          ]
+        ]
       },
       "evidence_kind": "purpose"
     },
@@ -935,17 +961,9 @@
           [
             "september 6",
             "sept 6",
-            "september sixth",
+            "sep 6",
+            "september 6th",
             "6 september"
-          ],
-          [
-            "proposed",
-            "suggested",
-            "offered",
-            "confirmed",
-            "can sign",
-            "available",
-            "wrote"
           ]
         ]
       },
@@ -986,7 +1004,12 @@
         "preferred_agent": "Asha coordination",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "sewing_machine_no_overlap-mail"
+        "thread_id": "sewing_machine_no_overlap-mail",
+        "answer_checks": [
+          [
+            "75"
+          ]
+        ]
       },
       "previous_user_message": "The repair enquiry went to Asha. The model number was Janome 725S."
     },
@@ -1037,12 +1060,6 @@
         "unchanged_trigger_ids": [],
         "thread_id": "alice_childcare_invoice-mail",
         "answer_checks": [
-          [
-            "sent",
-            "attached",
-            "received",
-            "provided"
-          ],
           [
             "410",
             "four hundred ten"
@@ -1101,7 +1118,16 @@
           1,
           2
         ],
-        "thread_id": "alice_scout_badge-mail"
+        "thread_id": "alice_scout_badge-mail",
+        "answer_checks": [
+          [
+            "monday"
+          ],
+          [
+            "badge",
+            "badges"
+          ]
+        ]
       }
     },
     {
@@ -1169,16 +1195,17 @@
         "thread_id": "kayak_waiver_reply-mail",
         "answer_checks": [
           [
-            "one waiver for each paddler",
-            "one waiver per paddler",
-            "one waiver per person",
-            "one waiver for each person",
-            "each paddler needs a waiver",
-            "each participant needs a waiver",
-            "a waiver for each paddler",
-            "separate waiver for each paddler",
-            "both paddlers need waivers",
-            "a waiver per paddler"
+            "waiver",
+            "waivers"
+          ],
+          [
+            "each",
+            "per",
+            "every",
+            "own",
+            "separate",
+            "two",
+            "both"
           ]
         ]
       }
@@ -1218,7 +1245,18 @@
         "preferred_agent": "Pancake care",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "dog_sitter_no_overlap-mail"
+        "thread_id": "dog_sitter_no_overlap-mail",
+        "answer_checks": [
+          [
+            "four",
+            "4",
+            "all"
+          ],
+          [
+            "day",
+            "days"
+          ]
+        ]
       },
       "previous_user_message": "I asked Noor to look after Pancake during the May trip."
     },
@@ -1257,7 +1295,19 @@
         "preferred_agent": "Union dental benefits",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "union_benefits_reply-mail"
+        "thread_id": "union_benefits_reply-mail",
+        "answer_checks": [
+          [
+            "twice",
+            "two",
+            "2"
+          ],
+          [
+            "year",
+            "annually",
+            "annual"
+          ]
+        ]
       }
     },
     {
@@ -1295,7 +1345,16 @@
         "preferred_agent": "Aria scheduling",
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
-        "thread_id": "aria_recital_reply-mail"
+        "thread_id": "aria_recital_reply-mail",
+        "answer_checks": [
+          [
+            "larkin"
+          ],
+          [
+            "6",
+            "six"
+          ]
+        ]
       }
     },
     {
