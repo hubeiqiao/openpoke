@@ -232,6 +232,35 @@ def test_search_is_bounded_pages_and_refines_to_the_sixth_match_t16(upstream):
     assert exact.payload["agents"][0]["name"] == "Set"
 
 
+def test_search_pages_through_all_reminder_only_matches(upstream):
+    names = {f"Appointment organiser {index:02d}" for index in range(40)}
+    for name in sorted(names):
+        upstream.roster.create(name, "Keep track of upcoming appointments.")
+        upstream.triggers.create_trigger(agent_name=name, payload="Dentist appointment")
+
+    cursor = None
+    seen = []
+    for _ in range(len(names)):
+        result = upstream.tools.handle_tool_call(
+            "search_agents", {"query": "dentist", "cursor": cursor},
+        )
+        assert result.success
+        page = result.payload
+        assert 1 <= len(page["agents"]) <= 5
+        assert len(json.dumps(page).encode("utf-8")) <= 1024
+        seen.extend(agent["name"] for agent in page["agents"])
+        if page["cursor"] is None:
+            break
+        assert page["cursor"] != cursor
+        cursor = page["cursor"]
+    else:
+        pytest.fail("Search cursor did not terminate")
+
+    assert len(seen) == len(names), f"Search returned {len(seen)} of {len(names)} matching agents"
+    assert len(set(seen)) == len(seen)
+    assert set(seen) == names
+
+
 def test_unknown_reuse_search_then_dispatch_creates_nothing_t19(upstream, script_model, executor):
     upstream.roster.create("Ottawa lease", "Ask the landlord about renting the apartment.")
     path = upstream.data_dir / "triggers.db"

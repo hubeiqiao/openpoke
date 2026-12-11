@@ -103,8 +103,10 @@ class TriggerStore:
             ).fetchall()
         return [self._row_to_record(row) for row in rows]
 
-    def find_reminder_matches(self, terms: set[str]) -> list[ReminderMatch]:
-        """Read up to 32 distinct matching owners, each with one reminder excerpt."""
+    def find_reminder_matches(
+        self, terms: set[str], *, all_owners: bool = False,
+    ) -> list[ReminderMatch]:
+        """Read matching owners, with a bounded default for the initial roster."""
         if not terms:
             return []
         sql = """
@@ -119,14 +121,15 @@ class TriggerStore:
                 FROM scored WHERE score > 0
             )
             SELECT agent_name, excerpt, score FROM by_owner WHERE rank = 1
-            ORDER BY score DESC, id LIMIT 32
+            ORDER BY score DESC, id LIMIT ?
         """
         with self._lock, closing(self._connect()) as conn:
             conn.create_function(
                 "keyword_score", 1, lambda text: len(terms & keywords(text)),
                 deterministic=True,
             )
-            return [ReminderMatch(*row) for row in conn.execute(sql)]
+            # SQLite uses a negative LIMIT to return all rows.
+            return [ReminderMatch(*row) for row in conn.execute(sql, (-1 if all_owners else 32,))]
 
     def fetch_due(
         self, agent_name: Optional[str], before_iso: str

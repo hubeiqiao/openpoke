@@ -15,9 +15,13 @@ from ...services.execution import get_agent_roster
 from ...services.triggers import get_trigger_service
 
 
-def _rank(query: str, sender_names: tuple[str, ...] = ()) -> list[Candidate]:
+def _rank(
+    query: str, sender_names: tuple[str, ...] = (), *, all_reminder_owners: bool = False,
+) -> list[Candidate]:
     entries = get_agent_roster().get_entries()
-    reminders = get_trigger_service().find_reminder_matches(keywords(query)) if entries else []
+    reminders = get_trigger_service().find_reminder_matches(
+        keywords(query), all_owners=all_reminder_owners,
+    ) if entries else []
     return rank_agents(entries, query, reminders, sender_names)
 
 
@@ -55,7 +59,7 @@ def search_agents(query: str, limit: int = 5, cursor: str | None = None) -> dict
     ):
         raise ValueError("Invalid search cursor")
 
-    matches = [candidate for candidate in _rank(query) if candidate.matched]
+    matches = [candidate for candidate in _rank(query, all_reminder_owners=True) if candidate.matched]
     offset = int(cursor or "0")
     results: list[dict] = []
 
