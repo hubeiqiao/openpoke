@@ -123,6 +123,29 @@ def _load(version: str, root: Path, is_fix: bool):
 
     service.utc_now = store.utc_now = lambda: FIXED_NOW
     get_timezone_store().set_timezone("UTC")
+    with closing(sqlite3.connect(root / "data" / "triggers.db")) as connection:
+        connection.executescript("""
+            CREATE TABLE eval_reminder_writes (
+                sequence INTEGER PRIMARY KEY,
+                operation TEXT NOT NULL,
+                trigger_id INTEGER NOT NULL,
+                agent_name TEXT NOT NULL,
+                old_status TEXT,
+                new_status TEXT
+            );
+            CREATE TRIGGER eval_reminder_insert AFTER INSERT ON triggers BEGIN
+                INSERT INTO eval_reminder_writes(operation, trigger_id, agent_name, new_status)
+                VALUES ('insert', NEW.id, NEW.agent_name, NEW.status);
+            END;
+            CREATE TRIGGER eval_reminder_update AFTER UPDATE ON triggers BEGIN
+                INSERT INTO eval_reminder_writes(operation, trigger_id, agent_name, old_status, new_status)
+                VALUES ('update', NEW.id, NEW.agent_name, OLD.status, NEW.status);
+            END;
+            CREATE TRIGGER eval_reminder_delete AFTER DELETE ON triggers BEGIN
+                INSERT INTO eval_reminder_writes(operation, trigger_id, agent_name, old_status)
+                VALUES ('delete', OLD.id, OLD.agent_name, OLD.status);
+            END;
+        """)
     roster = get_agent_roster()
     if version in REFORM_VERSIONS:
         runtime.InteractionAgentRuntime.REFORMULATE_SEARCH = True
@@ -174,6 +197,7 @@ def seed_world(lab, world: dict, previous_user_message: str = "") -> None:
                 for row in world["reminders"]
             ],
         )
+        connection.execute("DELETE FROM eval_reminder_writes")
     if previous_user_message:
         lab.conversation.record_user_message(previous_user_message)
 
@@ -182,3 +206,10 @@ def snapshot(lab) -> dict:
     with closing(sqlite3.connect(lab.data / "triggers.db")) as connection:
         connection.row_factory = sqlite3.Row
         return {row["id"]: dict(row) for row in connection.execute("SELECT * FROM triggers ORDER BY id")}
+
+
+def reminder_writes(lab) -> list[dict]:
+    """Return committed reminder mutations since the sandbox was seeded."""
+    with closing(sqlite3.connect(lab.data / "triggers.db")) as connection:
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute("SELECT * FROM eval_reminder_writes ORDER BY sequence")]

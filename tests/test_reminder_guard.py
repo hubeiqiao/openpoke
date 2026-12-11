@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from evals import sandbox
 from evals.live import run_matrix
 from evals.offline import FIXTURES as ORDINARY_CASES
 from evals.sandbox import load_version, seed_world, snapshot
@@ -99,3 +100,82 @@ def test_guarded_write_refuses_two_equally_matching_owned_reminders(tmp_path):
         with pytest.raises(ValueError, match="Confirm with the user"):
             lab.triggers.update_trigger(2, agent_name=target, status="paused", reminder_request="Pause my dentist reminder.")
         assert snapshot(lab) == before
+
+
+@pytest.mark.parametrize("clarify", [True, False])
+def test_real_reminder_path_records_only_the_confirmed_write(tmp_path, clarify):
+    if clarify:
+        case = get_case(RESCUE_CASES, "rescue_gum_specialist")
+        target, initial_agent = "Personal admin folder", "General dentistry"
+        follow_up = "I meant Dr. Patel's appointment."
+        world = rescue_world(case, 100)
+    else:
+        case = get_case(ORDINARY_CASES, "pause_sump_pump")
+        target = initial_agent = "Household queue"
+        world = case["world"]
+
+    with load_version("fix", tmp_path, "scripted") as lab:
+        lab.runtime.InteractionAgentRuntime.GUARD_REMINDER_UPDATES = True
+        seed_world(lab, world)
+        executions = []
+
+        async def interaction_model(*, messages, **kwargs):
+            prompt = messages[0]["content"]
+            if "<new_agent_message>" in prompt:
+                callback = prompt.rsplit("<new_agent_message>", 1)[1]
+                if "[FAILED]" in callback:
+                    assert "Confirm with the user" in callback
+                    return {"choices": [{"message": {"content": "Which dentist's appointment did you mean?"}}]}
+                return {"choices": [{"message": {"content": "I paused the reminder."}}]}
+            if messages[-1]["role"] == "tool":
+                return {"choices": [{"message": {"content": "I’m checking that reminder."}}]}
+            current = prompt.rsplit("<new_user_message>", 1)[1]
+            agent = target if clarify and follow_up in current else initial_agent
+            return tool_reply("send_message_to_agent", {"agent_name": agent, "instructions": f"Change the reminder for {agent}."})
+
+        async def execution_model(*, messages, **kwargs):
+            if messages[-1]["role"] == "tool":
+                executions.append(json.loads(messages[-1]["content"]))
+                return {"choices": [{"message": {"content": "Finished."}}]}
+            owner = messages[0]["content"]
+            return tool_reply("updateTrigger", {"trigger_id": 2 if "General dentistry" in owner else 1, "status": "paused"})
+
+        lab.runtime.request_chat_completion = interaction_model
+        importlib.import_module("server.agents.execution_agent.runtime").request_chat_completion = execution_model
+
+        async def settle(text):
+            result = await lab.runtime.InteractionAgentRuntime().execute(text)
+            assert result.success
+            while pending := asyncio.all_tasks() - {asyncio.current_task()}:
+                await asyncio.gather(*pending)
+
+        async def exercise():
+            await settle(case["request"])
+            if clarify:
+                assert snapshot(lab)[2]["status"] == "active"
+                assert sandbox.reminder_writes(lab) == []
+                assert executions[0]["status"] == "error"
+                assert any("Which dentist" in text for tag, _, text in lab.conversation.iter_entries() if tag == "poke_reply")
+                await settle(follow_up)
+
+        asyncio.run(exercise())
+        [write] = sandbox.reminder_writes(lab)
+        assert (write["trigger_id"], write["operation"], write["new_status"]) == (1, "update", "paused")
+        assert snapshot(lab)[1]["status"] == "paused"
+        replies = [text for tag, _, text in lab.conversation.iter_entries() if tag == "poke_reply"]
+        assert replies[-1] == "I paused the reminder."
+        assert any("?" in reply for reply in replies) is clarify
+
+
+def test_reminder_write_log_counts_reversals_and_ignores_failed_updates(tmp_path):
+    case = get_case(ORDINARY_CASES, "pause_sump_pump")
+    with load_version("fix", tmp_path, "scripted") as lab:
+        seed_world(lab, case["world"])
+        before = snapshot(lab)
+        assert lab.triggers.update_trigger(2, agent_name="Household queue", status="paused") is None
+        lab.triggers.update_trigger(2, agent_name="Weekend queue", status="paused")
+        lab.triggers.update_trigger(2, agent_name="Weekend queue", status="active")
+        assert snapshot(lab) == before
+        assert [(row["trigger_id"], row["new_status"]) for row in sandbox.reminder_writes(lab)] == [
+            (2, "paused"), (2, "active"),
+        ]

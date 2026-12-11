@@ -23,7 +23,7 @@ from .utils import (
 
 MISSED_TRIGGER_GRACE_PERIOD = timedelta(minutes=5)
 GENERIC_REMINDER_WORDS = frozenset("""
-    cancel check confirm disable dr enable get inspect look off one schedule see stop
+    appointment cancel check confirm disable dr enable get inspect look meant off one s schedule see stop
     suspend test today tomorrow tonight
 """.split())
 
