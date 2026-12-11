@@ -2,24 +2,28 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, Mock
 
+import pytest
 
-def stub_llm(monkeypatch, module, tool_name, arguments, final_text):
-    responses = iter([
-        {"tool_calls": [{"id": "call-1", "function": {
+
+def stub_llm(monkeypatch, module, calls, final_text):
+    responses = [
+        {"tool_calls": [{"id": f"call-{index}", "function": {
             "name": tool_name,
             "arguments": json.dumps(arguments),
-        }}]},
-        {"content": final_text},
-    ])
+        }}]}
+        for index, (tool_name, arguments) in enumerate(calls, start=1)
+    ]
+    responses.append({"content": final_text})
+    scripted = iter(responses)
     tool_replies = []
 
     async def reply(**kwargs):
-        tool_replies.extend(
+        tool_replies[:] = [
             json.loads(message["content"])
             for message in kwargs["messages"]
             if message["role"] == "tool"
-        )
-        return {"choices": [{"message": next(responses)}]}
+        ]
+        return {"choices": [{"message": next(scripted)}]}
 
     monkeypatch.setattr(module, "request_chat_completion", reply)
     return tool_replies
@@ -61,8 +65,8 @@ def test_wrong_owner_cannot_change_another_agents_reminder_t21(upstream, monkeyp
 
 def test_dispatch_counter_excludes_rejected_tool_call(upstream, monkeypatch):
     tool_replies = stub_llm(
-        monkeypatch, upstream.interaction, "send_message_to_agent",
-        {"agent_name": "Ottawa lease"}, "I couldn't submit that request.",
+        monkeypatch, upstream.interaction,
+        [("send_message_to_agent", {"agent_name": "Ottawa lease"})], "I couldn't submit that request.",
     )
     dispatch = AsyncMock()
     monkeypatch.setattr(upstream.tools._EXECUTION_BATCH_MANAGER, "execute_agent", dispatch)
@@ -78,26 +82,98 @@ def test_dispatch_counter_excludes_rejected_tool_call(upstream, monkeypatch):
     assert (event.stage, event.agent_name, event.action) == ("attempted", "Ottawa lease", "reuse")
 
 
-def test_upstream_tool_error_is_reported_as_execution_success(upstream, monkeypatch):
+def test_tool_error_payload_is_preserved_and_journaled_as_a_failure_t17(upstream, monkeypatch):
     runtime = upstream.execution.ExecutionAgentRuntime("Dentist appointments")
-    error = {"error": "The reminder was not found"}
+    error = {"error": "The reminder was not found", "trigger_id": 12}
     lookup = Mock(return_value=error)
     runtime.tool_registry["lookup_reminder"] = lookup
     tool_replies = stub_llm(
-        monkeypatch,
-        upstream.execution,
-        "lookup_reminder",
-        {},
-        "The reminder could not be found.",
+        monkeypatch, upstream.execution, [("lookup_reminder", {})], "The reminder could not be found.",
     )
 
-    # UPSTREAM BUG: fixed in commit 2
-    assert asyncio.run(runtime._execute_tool("lookup_reminder", {})) == (True, error)
+    success, payload = asyncio.run(runtime._execute_tool("lookup_reminder", {}))
+    assert success is False and payload is error
     result = asyncio.run(runtime.execute("Look up the reminder."))
     assert lookup.call_count == 2
     [tool_reply] = tool_replies
-    # UPSTREAM BUG: fixed in commit 2
-    assert (tool_reply["status"], tool_reply["result"]) == ("success", error)
-    # UPSTREAM BUG: fixed in commit 2
-    assert result.success
+    assert (tool_reply["status"], tool_reply["error"], tool_reply["result"]) == (
+        "error", error["error"], error,
+    )
+    assert not result.success
     assert result.tools_executed == ["lookup_reminder"]
+    responses = [
+        payload for tag, _, payload in upstream.logs.iter_entries(runtime.agent.name)
+        if tag == "tool_response"
+    ]
+    assert responses == ["lookup_reminder: Error: The reminder was not found"]
+
+
+def test_unresolved_tool_error_reaches_batch_callback_as_failed_t18(upstream, monkeypatch):
+    error = "The reminder was not found"
+    monkeypatch.setattr(
+        upstream.execution, "get_tool_registry",
+        lambda agent_name: {"lookup_reminder": AsyncMock(return_value={"error": error})},
+    )
+    stub_llm(monkeypatch, upstream.execution, [("lookup_reminder", {})], "Done.")
+    manager = upstream.batch.ExecutionBatchManager()
+    dispatch = AsyncMock()
+    monkeypatch.setattr(manager, "_dispatch_to_interaction_agent", dispatch)
+
+    result = asyncio.run(manager.execute_agent("Dentist appointments", "Look up the reminder."))
+
+    assert not result.success
+    assert error in result.error
+    assert result.response.startswith("Failed to complete task:")
+    assert error in result.response
+    dispatch.assert_awaited_once_with(
+        f"[FAILED] Dentist appointments: {result.response}", ["Dentist appointments"],
+    )
+    assert ("agent_response", result.response) in [
+        (tag, payload) for tag, _, payload in upstream.logs.iter_entries(result.agent_name)
+    ]
+
+
+@pytest.mark.parametrize("retry", ["same call", "different trigger", "different tool"])
+def test_only_a_successful_retry_of_the_failed_call_recovers_execution(upstream, monkeypatch, retry):
+    runtime = upstream.execution.ExecutionAgentRuntime("Dentist appointments")
+    error = {"error": "Reminder temporarily unavailable"}
+    runtime.tool_registry["updateTrigger"] = Mock(side_effect=[error, {"status": "paused"}])
+    runtime.tool_registry["listTriggers"] = Mock(return_value={"triggers": []})
+    next_call = {
+        "same call": ("updateTrigger", {"status": "paused", "trigger_id": 12}),
+        "different trigger": ("updateTrigger", {"trigger_id": 13, "status": "paused"}),
+        "different tool": ("listTriggers", {}),
+    }[retry]
+    tool_replies = stub_llm(
+        monkeypatch, upstream.execution,
+        [("updateTrigger", {"trigger_id": 12, "status": "paused"}), next_call], "Done.",
+    )
+
+    result = asyncio.run(runtime.execute("Pause reminder 12."))
+
+    assert [reply["status"] for reply in tool_replies] == ["error", "success"]
+    assert result.success is (retry == "same call")
+    if result.success:
+        assert result.error is None and result.response == "Done."
+    else:
+        assert error["error"] in result.error
+        assert error["error"] in result.response
+    responses = [
+        payload for tag, _, payload in upstream.logs.iter_entries(result.agent_name)
+        if tag == "tool_response"
+    ]
+    assert responses[0] == "updateTrigger: Error: Reminder temporarily unavailable"
+    assert "Error:" not in responses[1]
+
+
+@pytest.mark.parametrize("payload", [{"triggers": []}, {"error": "", "triggers": []}])
+def test_normal_tool_data_still_completes_successfully(upstream, monkeypatch, payload):
+    runtime = upstream.execution.ExecutionAgentRuntime("Dentist appointments")
+    runtime.tool_registry["listTriggers"] = Mock(return_value=payload)
+    tool_replies = stub_llm(monkeypatch, upstream.execution, [("listTriggers", {})], "No reminders.")
+
+    result = asyncio.run(runtime.execute("List reminders."))
+
+    assert result.success and result.response == "No reminders."
+    [tool_reply] = tool_replies
+    assert tool_reply["status"] == "success" and tool_reply["result"] == payload

@@ -54,6 +54,7 @@ class ExecutionAgentRuntime:
             messages = [{"role": "user", "content": instructions}]
             tools_executed: List[str] = []
             final_response: Optional[str] = None
+            unresolved_errors: dict[tuple[str, str], str] = {}
 
             for iteration in range(self.MAX_TOOL_ITERATIONS):
                 logger.info(
@@ -102,14 +103,19 @@ class ExecutionAgentRuntime:
                     logger.info(f"[{self.agent.name}] Executing tool: {tool_name}")
 
                     success, result = await self._execute_tool(tool_name, tool_args)
+                    # Only a successful retry of the same invocation resolves its error.
+                    invocation = (tool_name, self._safe_json_dump(tool_args, sort_keys=True))
 
                     if success:
+                        unresolved_errors.pop(invocation, None)
                         logger.info(f"[{self.agent.name}] Tool {tool_name} completed successfully")
                         record_payload = self._safe_json_dump(result)
                     else:
                         error_detail = result.get("error") if isinstance(result, dict) else str(result)
+                        error_detail = str(error_detail or "Tool did not provide an error message")
+                        unresolved_errors[invocation] = error_detail
                         logger.warning(f"[{self.agent.name}] Tool {tool_name} failed: {error_detail}")
-                        record_payload = error_detail
+                        record_payload = f"Error: {error_detail}"
 
                     self.agent.record_tool_execution(
                         tool_name,
@@ -130,12 +136,20 @@ class ExecutionAgentRuntime:
             if final_response is None:
                 raise RuntimeError("LLM did not return a final response")
 
+            error = None
+            if unresolved_errors:
+                error = "; ".join(
+                    f"{tool_name}: {detail}"
+                    for (tool_name, _), detail in unresolved_errors.items()
+                )
+                final_response = f"Failed to complete task: {error}"
             self.agent.record_response(final_response)
 
             return ExecutionResult(
                 agent_name=self.agent.name,
-                success=True,
+                success=error is None,
                 response=final_response,
+                error=error,
                 tools_executed=tools_executed
             )
 
@@ -191,10 +205,10 @@ class ExecutionAgentRuntime:
         return tool_calls
 
     # Safely convert objects to JSON with fallback to string representation
-    def _safe_json_dump(self, payload: Any) -> str:
+    def _safe_json_dump(self, payload: Any, *, sort_keys: bool = False) -> str:
         """Serialize payload to JSON, falling back to string representation."""
         try:
-            return json.dumps(payload, default=str)
+            return json.dumps(payload, default=str, sort_keys=sort_keys)
         except TypeError:
             return str(payload)
 
@@ -221,6 +235,7 @@ class ExecutionAgentRuntime:
                 "status": "error",
                 "arguments": arguments,
                 "error": error_detail,
+                "result": result,
             }
         return self._safe_json_dump(payload)
 
@@ -242,6 +257,8 @@ class ExecutionAgentRuntime:
             result = tool_func(**arguments)
             if inspect.isawaitable(result):
                 result = await result
+            if isinstance(result, dict) and result.get("error"):
+                return False, result
             return True, result
         except Exception as e:
             return False, {"error": str(e)}
