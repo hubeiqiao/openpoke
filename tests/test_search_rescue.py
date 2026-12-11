@@ -118,6 +118,7 @@ def test_case_groups_keep_the_original_budget_cohort_separate():
     assert len(_select_cases(["all"], original, rescues)) == 44
     assert len(_select_cases(["search_rescue"], original, rescues)) == 8
     assert len(_select_cases(["all", "search_rescue"], original, rescues)) == 52
+    assert _select_cases(["search_rescue_blind"], original, rescues) == []
 
 
 def test_run_labels_isolate_case_sets_and_other_run_configurations():

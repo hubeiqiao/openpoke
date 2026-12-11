@@ -8,13 +8,13 @@ from pathlib import Path
 
 from .metrics import metric_summary, metric_table, trial_metrics
 from .offline import FIXTURES
-from .search_rescue import FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
+from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
 
 
 def _load_cases():
     return {
         case["case_id"]: case
-        for path in (FIXTURES, RESCUE_FIXTURES, HELDOUT_FIXTURES)
+        for path in (FIXTURES, RESCUE_FIXTURES, HELDOUT_FIXTURES, BLIND_FIXTURES)
         for case in json.loads(path.read_text(encoding="utf-8"))["cases"]
     }
 

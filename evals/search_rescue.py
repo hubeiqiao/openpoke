@@ -13,6 +13,7 @@ from .selectors import agent_keywords
 
 FIXTURES = Path(__file__).parent / "fixtures" / "search_rescue.json"
 HELDOUT_FIXTURES = FIXTURES.with_name("search_rescue_heldout.json")
+BLIND_FIXTURES = FIXTURES.with_name("search_rescue_blind.json")
 RECENT_WORK = (
     ("Friday groceries", "Organize the ingredients for dinner."),
     ("Airport train", "Compare departures for Sofia's trip."),

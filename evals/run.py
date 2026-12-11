@@ -12,7 +12,7 @@ from pathlib import Path
 from .offline import FIXTURES, evaluate, markdown, result_json
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_GROUPS = {"all", "pilot", "search_rescue", "search_rescue_heldout"}
+CASE_GROUPS = {"all", "pilot", "search_rescue", "search_rescue_heldout", "search_rescue_blind"}
 PILOT_CASES = (
     "pause_sump_pump", "pause_alice_orthotics", "resume_mahjong_dues",
     "landlord_threads_no_overlap", "alice_childcare_invoice", "kayak_waiver_reply",
@@ -47,13 +47,14 @@ def _case_selectors(requested):
     return [token.strip() for value in requested for token in value.split(",")]
 
 
-def _select_cases(requested, cases, rescue_cases=(), heldout_cases=()):
-    by_id = {case["case_id"]: case for case in [*cases, *rescue_cases, *heldout_cases]}
+def _select_cases(requested, cases, rescue_cases=(), heldout_cases=(), blind_cases=()):
+    by_id = {case["case_id"]: case for case in [*cases, *rescue_cases, *heldout_cases, *blind_cases]}
     groups = {
         "all": [case["case_id"] for case in cases],
         "pilot": PILOT_CASES,
         "search_rescue": [case["case_id"] for case in rescue_cases],
         "search_rescue_heldout": [case["case_id"] for case in heldout_cases],
+        "search_rescue_blind": [case["case_id"] for case in blind_cases],
     }
     ids = [case_id for key in _case_selectors(requested) for case_id in groups.get(key, (key,))]
     if len(ids) != len(set(ids)):
@@ -77,14 +78,17 @@ def _live_run_label(requested, cases, model, versions, sizes, runs):
 def _live(args, sha: str, parser):
     from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
-    from .search_rescue import FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
+    from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
     rescue_fixtures = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
     heldout_fixtures = json.loads(HELDOUT_FIXTURES.read_text(encoding="utf-8"))
+    blind_fixtures = json.loads(BLIND_FIXTURES.read_text(encoding="utf-8"))
     versions = tuple(version.strip() for version in args.versions.split(","))
     try:
-        cases = _select_cases(args.cases, fixtures["cases"], rescue_fixtures["cases"], heldout_fixtures["cases"])
+        cases = _select_cases(
+            args.cases, fixtures["cases"], rescue_fixtures["cases"], heldout_fixtures["cases"], blind_fixtures["cases"],
+        )
         sizes = tuple(int(value) for value in args.sizes.split(","))
     except ValueError as exc:
         parser.error(str(exc))
@@ -156,6 +160,9 @@ def _live(args, sha: str, parser):
         heldout_ids = {case["case_id"] for case in heldout_fixtures["cases"]}
         if heldout_ids.intersection(case["case_id"] for case in cases):
             report["search_rescue"]["heldout_fixture_version"] = heldout_fixtures["version"]
+        blind_ids = {case["case_id"] for case in blind_fixtures["cases"]}
+        if blind_ids.intersection(case["case_id"] for case in cases):
+            report["search_rescue"]["blind_fixture_version"] = blind_fixtures["version"]
     _write(stem, result_json(report), live_markdown(report), results=journal.parent)
     print(live_overview(report), end="")
 
@@ -179,7 +186,7 @@ def _audit(args, parser):
 
 def _regrade(source):
     from .regrade import regrade_markdown, regrade_report
-    from .search_rescue import FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
+    from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
 
     saved = json.loads(source.read_text(encoding="utf-8"))
     cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
@@ -189,6 +196,9 @@ def _regrade(source):
     heldout = json.loads(HELDOUT_FIXTURES.read_text(encoding="utf-8"))
     if saved.get("search_rescue", {}).get("heldout_fixture_version") == heldout["version"]:
         cases.extend(heldout["cases"])
+    blind = json.loads(BLIND_FIXTURES.read_text(encoding="utf-8"))
+    if saved.get("search_rescue", {}).get("blind_fixture_version") == blind["version"]:
+        cases.extend(blind["cases"])
     report = regrade_report(saved, cases, source.name)
     table = regrade_markdown(report)
     # Compact each decision so large traces produce small regrades.
@@ -206,7 +216,7 @@ def main() -> None:
     offline.add_argument("--experiments", action="store_true")
     live = modes.add_parser("live")
     live.add_argument("--model", required=True)
-    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, search_rescue, search_rescue_heldout, or case IDs")
+    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, search_rescue, search_rescue_heldout, search_rescue_blind, or case IDs")
     live.add_argument("--versions", default="upstream,last8,fix")
     live.add_argument("--sizes", default="2,10,100,500")
     live.add_argument("--runs", type=int, default=1)

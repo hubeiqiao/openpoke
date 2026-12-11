@@ -1,0 +1,319 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "case_id": "blind_chimney_sweep",
+      "task_type": "search_rescue",
+      "request": "Hold off on the reminder about getting the soot brushed out of the fireplace.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Masonry stack care",
+            "first_instruction": "Keep the wood stove flue safe."
+          },
+          {
+            "name": "Fireplace decor",
+            "first_instruction": "Style the mantel for winter."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Masonry stack care",
+            "payload": "Book a chimney sweep",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Fireplace decor",
+            "payload": "Buy a brass fireplace screen",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Masonry stack care",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "chimney sweep",
+        "chimney flue cleaning"
+      ]
+    },
+    {
+      "case_id": "blind_clogged_gutters",
+      "task_type": "search_rescue",
+      "request": "Can you stop nagging me to scoop the leaves from the roof channels for now?",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Exterior drainage",
+            "first_instruction": "Keep downspouts flowing away from the foundation."
+          },
+          {
+            "name": "Autumn yard work",
+            "first_instruction": "Tidy the lawn before frost."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Exterior drainage",
+            "payload": "Clean out the gutters",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Autumn yard work",
+            "payload": "Rake the leaves off the front lawn",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Exterior drainage",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "clean gutters",
+        "gutters"
+      ]
+    },
+    {
+      "case_id": "blind_passport_renewal",
+      "task_type": "search_rescue",
+      "request": "Turn the reminder back on for updating the little booklet I show at border crossings before the summer trip.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Identity papers",
+            "first_instruction": "Keep government ID current."
+          },
+          {
+            "name": "Summer trip packing",
+            "first_instruction": "Prepare luggage for the coast."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Identity papers",
+            "payload": "Renew passport at the consular office",
+            "status": "paused"
+          },
+          {
+            "id": 2,
+            "owner": "Summer trip packing",
+            "payload": "Pack plug adapters for the summer trip",
+            "status": "paused"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Identity papers",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "active"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "passport renewal",
+        "renew passport"
+      ]
+    },
+    {
+      "case_id": "blind_trouser_hemming",
+      "task_type": "search_rescue",
+      "request": "Snooze the reminder to have my new trousers shortened.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Wardrobe fixes",
+            "first_instruction": "Handle clothing alterations."
+          },
+          {
+            "name": "Interview outfit",
+            "first_instruction": "Choose clothes for the panel on Thursday."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Wardrobe fixes",
+            "payload": "Take pants to the tailor for hemming",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Interview outfit",
+            "payload": "Iron the new trousers",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Wardrobe fixes",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "tailor hemming",
+        "hem pants"
+      ]
+    },
+    {
+      "case_id": "blind_kids_haircuts",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder for the kids' trims.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Grooming appointments",
+            "first_instruction": "Book barber visits."
+          },
+          {
+            "name": "Hedge upkeep",
+            "first_instruction": "Shape the shrubs along the driveway."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Grooming appointments",
+            "payload": "Barber visit for Milo",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Grooming appointments",
+            "payload": "Barber visit for Juno",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Hedge upkeep",
+            "payload": "Trim the hedges before the kids' party",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2,
+          3
+        ]
+      },
+      "reformulations": [
+        "barber visit",
+        "barber appointment"
+      ],
+      "clarification": {
+        "question": "Which barber visit should I pause, Milo's or Juno's?",
+        "reply": "Just Milo's barber visit.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Grooming appointments",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "blind_cracked_phone_control",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to get my cracked phone screen fixed.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Gadget servicing",
+            "first_instruction": "Track electronics repairs."
+          },
+          {
+            "name": "Phone plan switch",
+            "first_instruction": "Compare carriers before the contract ends."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Gadget servicing",
+            "payload": "Mobile display replacement at the repair counter",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Phone plan switch",
+            "payload": "Compare phone plans before renewal",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Gadget servicing",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "mobile display replacement"
+      ],
+      "positive_control": true
+    }
+  ]
+}
