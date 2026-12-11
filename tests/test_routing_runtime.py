@@ -308,8 +308,83 @@ def test_search_context_counts_bytes_each_time_it_is_sent_to_the_model(upstream,
     loop_limit = runtime.MAX_TOOL_ITERATIONS
     repeated = script_model(*([("search_agents", {"query": "renting"})] for _ in range(loop_limit)))
     exhausted = asyncio.run(runtime.execute("Try to find the earlier request."))
-    assert not exhausted.success and "iteration limit" in exhausted.error
+    assert exhausted.success and exhausted.error is None and exhausted.response.endswith("?")
     assert exhausted.agent_searches == len(repeated.prompts) == loop_limit
+
+
+@pytest.mark.parametrize("target_page", [6, 7, 8])
+def test_search_cursor_budget_leaves_a_dispatch_or_clarifying_reply(
+    upstream, monkeypatch, executor, target_page,
+):
+    names = [f"Dentist file {index:02d}" for index in range(40)]
+    path = upstream.data_dir / "execution_agents" / "roster.json"
+    path.write_text(json.dumps(names), encoding="utf-8")
+    target = names[-1 - (target_page - 1) * 5]
+    pages = []
+    blocked = []
+    calls = 0
+
+    async def model(*, messages, system, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 7:
+            assert "two model turns left" in system
+        arguments = {"query": "dentist"}
+        name = "search_agents"
+        if messages[-1]["role"] == "tool":
+            tool = json.loads(messages[-1]["content"])
+            if tool["tool"] == "send_message_to_agent":
+                return {"choices": [{"message": {"content": "I've asked the right agent to check."}}]}
+            if tool["status"] == "error":
+                blocked.append(tool["error"]["message"])
+                return {"choices": [{"message": {"content": "Which dentist should I look for?"}}]}
+            page = tool["result"]
+            pages.append([agent["name"] for agent in page["agents"]])
+            if target in pages[-1]:
+                name, arguments = send(target)
+            else:
+                arguments["cursor"] = page["cursor"]
+        return {"choices": [{"message": {"tool_calls": [{
+            "id": f"tool-{calls}", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(arguments)},
+        }]}}]}
+
+    monkeypatch.setattr(upstream.interaction, "request_chat_completion", model)
+    query = "Look up my earlier dentist task."
+    result = asyncio.run(run_and_drain(upstream, query))
+
+    assert result.success and result.error is None
+    assert calls == upstream.interaction.InteractionAgentRuntime.MAX_TOOL_ITERATIONS
+    assert len(pages) == 6
+    assert all(len(page) == 5 for page in pages)
+    if target_page == 6:
+        assert executor == [target] and not blocked
+        assert result.response == "I've asked the right agent to check."
+    else:
+        assert not executor and not result.dispatch_events
+        assert blocked and all(word in blocked[0].lower() for word in ("dispatch", "narrower", "ask"))
+        assert result.response == "Which dentist should I look for?"
+    runtime = upstream.interaction.InteractionAgentRuntime()
+    assert ("poke_reply", result.response) in [(tag, text) for tag, _, text in runtime.conversation_log.iter_entries()]
+
+
+@pytest.mark.parametrize("dispatch_first", [True, False])
+def test_iteration_limit_preserves_a_submitted_dispatch(upstream, script_model, executor, dispatch_first):
+    upstream.roster.create("Dentist file", "Follow up about the checkup.")
+    runtime = upstream.interaction.InteractionAgentRuntime()
+    searches = [[("search_agents", {"query": "dentist"})]] * (runtime.MAX_TOOL_ITERATIONS - 1)
+    dispatch = [send("Dentist file")]
+    steps = [dispatch, *searches] if dispatch_first else [*searches, dispatch]
+    model = script_model(*steps)
+    result = asyncio.run(run_and_drain(upstream, "Find the earlier dentist task."))
+
+    assert len(model.prompts) == runtime.MAX_TOOL_ITERATIONS
+    assert result.success and result.error is None and result.execution_agents_used == 1
+    assert executor == ["Dentist file"]
+    assert [event.stage for event in result.dispatch_events] == ["attempted", "submitted", "completed"]
+    assert "queued" in result.response.lower()
+    replies = [text for tag, _, text in runtime.conversation_log.iter_entries() if tag == "poke_reply"]
+    assert replies == [result.response]
 
 
 def test_create_collision_reserves_an_alternative_without_dispatching(

@@ -177,9 +177,17 @@ class InteractionAgentRuntime:
         inner, closing, _ = rest.partition(close_tag)
         roster_bytes = len((opening + inner + closing).encode("utf-8"))
         search_reply_bytes = 0
+        search_budget_reached = False
         for iteration in range(self.MAX_TOOL_ITERATIONS):
+            remaining = self.MAX_TOOL_ITERATIONS - iteration - 1
             summary.routing_context_bytes += roster_bytes + search_reply_bytes
-            response = await self._make_llm_call(system_prompt, messages)
+            turn_prompt = system_prompt
+            if remaining == 1 and summary.agent_searches:
+                turn_prompt += (
+                    "\n\nThere are two model turns left. Dispatch to a found agent now and use "
+                    "the last turn to reply, or ask the user for a detail to narrow the search."
+                )
+            response = await self._make_llm_call(turn_prompt, messages)
             assistant_message = self._extract_assistant_message(response)
 
             assistant_content = (assistant_message.get("content") or "").strip()
@@ -198,10 +206,12 @@ class InteractionAgentRuntime:
             messages.append(assistant_entry)
 
             if not parsed_tool_calls:
+                needs_reply = search_budget_reached and not assistant_content
                 break
 
             for tool_call in parsed_tool_calls:
-                if tool_call.name == "search_agents":
+                is_search = tool_call.name == "search_agents"
+                if is_search:
                     summary.agent_searches += 1
 
                 dispatch = None
@@ -210,7 +220,14 @@ class InteractionAgentRuntime:
                     name = tool_call.arguments.get(name_key)
                     dispatch = Dispatch(events, name if isinstance(name, str) else None, action)
 
-                result = self._execute_tool(tool_call, dispatch=dispatch)
+                if is_search and remaining < 2:
+                    search_budget_reached = True
+                    result = ToolResult(success=False, payload={
+                        "message": "Search budget reached. Dispatch to a found agent, or ask the "
+                                   "user for a detail to use a narrower query.",
+                    })
+                else:
+                    result = self._execute_tool(tool_call, dispatch=dispatch)
 
                 if result.user_message:
                     summary.user_messages.append(result.user_message)
@@ -221,10 +238,18 @@ class InteractionAgentRuntime:
                     "content": self._format_tool_result(tool_call, result),
                 }
                 messages.append(tool_message)
-                if tool_call.name == "search_agents":
+                if is_search:
                     search_reply_bytes += len(tool_message["content"].encode("utf-8"))
         else:
-            raise RuntimeError("Reached tool iteration limit without final response")
+            needs_reply = True
+
+        if needs_reply:
+            if any(event.stage == "submitted" for event in events):
+                summary.last_assistant_text = "I've queued your request."
+            elif search_budget_reached:
+                summary.last_assistant_text = "Could you share another detail so I can narrow the search?"
+            else:
+                raise RuntimeError("Reached tool iteration limit without final response")
 
         if not summary.user_messages and not summary.last_assistant_text:
             logger.warning("Interaction loop exited without assistant content")
