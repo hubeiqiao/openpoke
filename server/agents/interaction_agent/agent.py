@@ -1,6 +1,5 @@
 """Interaction agent helpers for prompt construction."""
 
-from html import escape
 from pathlib import Path
 from typing import Dict, List
 
@@ -48,6 +47,4 @@ def _render_conversation_history(transcript: str) -> str:
 def _render_current_turn(latest_text: str, message_type: str) -> str:
     tag = "new_agent_message" if message_type == "agent" else "new_user_message"
     body = latest_text.strip()
-    if message_type == "agent":
-        body = escape(body, quote=False)
     return f"<{tag}>\n{body}\n</{tag}>"

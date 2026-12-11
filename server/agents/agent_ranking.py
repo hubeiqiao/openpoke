@@ -113,14 +113,6 @@ def render_candidates(
             "</active_agents>",
         ])
 
-    if len(ranked) <= 2:
-        upstream_rows = "\n".join(
-            f'<agent name="{escape(candidate.entry.name or "agent", quote=True)}" />'
-            for candidate in ranked
-        ) or "None"
-        upstream_bytes = len(f"<active_agents>\n{upstream_rows}\n</active_agents>".encode("utf-8"))
-        max_bytes = min(max_bytes, upstream_bytes + 100)
-
     def fits(parts: list[str]) -> bool:
         return len(block(parts).encode("utf-8")) <= max_bytes
 
@@ -163,6 +155,6 @@ def render_candidates(
                 if add_field(index, "display", preview(entry.name, display_limit)):
                     break
         if entry.purpose:
-            add_field(index, "purpose", preview(entry.purpose, 12 if len(ranked) <= 2 else 64))
+            add_field(index, "purpose", preview(entry.purpose, 64))
 
     return block(rows), [candidate.entry.name for candidate, _ in selected]

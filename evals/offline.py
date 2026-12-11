@@ -168,6 +168,7 @@ def markdown(report: dict) -> str:
         "| Agents | K | " + " | ".join(selectors) + " |",
         "|---:|---:|" + "---:|" * len(selectors),
     ]
+    two_agent_means = {}
     for size in report["roster_sizes"]:
         for k in report["k_values"]:
             cells = [f"{size:,}", str(k)]
@@ -176,9 +177,26 @@ def markdown(report: dict) -> str:
                 mean = sum(row["total_bytes"] for row in rows) / sum(
                     row["trials"] for row in rows
                 )
+                if size == 2 and k == 8:
+                    two_agent_means[selector] = mean
                 recalls = " / ".join(f"{row['hits']}/{row['targets']}" for row in rows[:2])
                 cells.append(f"{mean:,.1f} B · {recalls}")
             lines.append("| " + " | ".join(cells) + " |")
+
+    if "upstream_full" in two_agent_means:
+        baseline = two_agent_means["upstream_full"]
+        lines.extend([
+            "",
+            "## Two-agent overhead at K=8",
+            "",
+            "| Selector | Mean extra roster bytes vs. upstream |",
+            "|---|---:|",
+        ])
+        lines.extend(
+            f"| `{selector}` | {mean - baseline:+,.1f} B |"
+            for selector, mean in two_agent_means.items()
+            if selector != "upstream_full"
+        )
 
     misses = defaultdict(list)
     for row in report["by_case"]:

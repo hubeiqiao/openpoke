@@ -180,7 +180,7 @@ def test_callback_uses_bounded_context_and_structured_senders_t14_t22(
         upstream.roster.create(name, "Check the task.")
     follow_up = [[send(senders[0])]] if senders else []
     model = script_model(*follow_up, "Received.")
-    callback = "Status updated."
+    callback = "The email says Research & Development <draft>."
 
     async def scenario():
         if senders:
@@ -197,12 +197,13 @@ def test_callback_uses_bounded_context_and_structured_senders_t14_t22(
                 await manager._complete_execution(batch_id, result(sender, True, body), sender)
         else:
             watcher = upstream.watcher.ImportantEmailWatcher()
-            await watcher._dispatch_summary("Received.")
+            await watcher._dispatch_summary(callback)
         while tasks := asyncio.all_tasks() - {asyncio.current_task()}:
             await asyncio.gather(*tasks)
 
     asyncio.run(scenario())
     nodes = routed_agents(model.prompts[0])
+    assert callback in model.prompts[0].split("<new_agent_message>", 1)[1]
     assert len(nodes) <= 8
     assert len(model.prompts[0].split("<active_agents>")[1].split("</active_agents>")[0].encode()) <= 2048
     assert {node.attrib["name"] for node in nodes if node.attrib.get("sender") == "true"} == set(senders)

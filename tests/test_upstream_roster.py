@@ -6,7 +6,6 @@ from xml.etree import ElementTree
 import pytest
 
 from evals.offline import distractor_agents
-from evals.selectors import roster_block_bytes
 
 
 REQUEST = "Pause my dentist reminder with Dr. Kim."
@@ -36,9 +35,6 @@ def test_bounded_prompt_t02_t03(upstream, count):
     assert len(block.encode("utf-8")) <= 2048
     assert nodes.find("more").attrib == {"count": str(count - len(agents))}
     assert nodes.find("more").text == "search_agents"
-    if count == 2:
-        inside_bytes = len(block.encode("utf-8")) - len("<active_agents></active_agents>")
-        assert inside_bytes <= roster_block_bytes(names) + 100
     assert set(upstream.roster.get_agents()) == set(names)
 
 
@@ -69,8 +65,6 @@ def test_reminder_rotation_changes_routing_evidence(upstream):
     after, owner_after = ranked_owner()
     assert before != after
     assert (owner_before, owner_after) == owners
-    cap = roster_block_bytes(list(owners)) + len("<active_agents></active_agents>") + 100
-    assert max(len(before.encode()), len(after.encode())) <= cap
 
 
 def test_legacy_collision_is_marked_without_deleting_or_renaming_agents(upstream):
