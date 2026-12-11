@@ -103,8 +103,13 @@ class ExecutionAgentRuntime:
                     logger.info(f"[{self.agent.name}] Executing tool: {tool_name}")
 
                     success, result = await self._execute_tool(tool_name, tool_args)
-                    # Only a successful retry of the same invocation resolves its error.
-                    invocation = (tool_name, self._safe_json_dump(tool_args, sort_keys=True))
+                    # Rejected extra keys never reach the tool. A retry can omit them.
+                    rejected = self._unexpected_arguments(tool_name, tool_args) if not success else set()
+                    retry_args = (
+                        {key: value for key, value in tool_args.items() if key not in rejected}
+                        if rejected else tool_args
+                    )
+                    invocation = (tool_name, self._safe_json_dump(retry_args, sort_keys=True))
 
                     if success:
                         unresolved_errors.pop(invocation, None)
@@ -240,6 +245,13 @@ class ExecutionAgentRuntime:
             }
         return self._safe_json_dump(payload)
 
+    def _unexpected_arguments(self, tool_name: str, arguments: Any) -> set[str]:
+        if not self.tool_registry.get(tool_name) or not isinstance(arguments, dict):
+            return set()
+        if any(not isinstance(key, str) for key in arguments):
+            return set()
+        return arguments.keys() - self.allowed_tool_arguments.get(tool_name, frozenset())
+
     # Execute tool function from registry with error handling and async support
     async def _execute_tool(self, tool_name: str, arguments: Dict) -> Tuple[bool, Any]:
         """Execute a tool. Returns (success, result)."""
@@ -250,7 +262,7 @@ class ExecutionAgentRuntime:
         if not isinstance(arguments, dict) or any(not isinstance(key, str) for key in arguments):
             return False, {"error": "Tool arguments must be a JSON object"}
 
-        unexpected = arguments.keys() - self.allowed_tool_arguments.get(tool_name, frozenset())
+        unexpected = self._unexpected_arguments(tool_name, arguments)
         if unexpected:
             return False, {"error": f"Unexpected arguments: {', '.join(sorted(unexpected))}"}
 

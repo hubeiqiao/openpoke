@@ -167,6 +167,37 @@ def test_only_a_successful_retry_of_the_failed_call_recovers_execution(upstream,
     assert "Error:" not in responses[1]
 
 
+@pytest.mark.parametrize("retry", ["corrected call", "different trigger", "different tool"])
+def test_rejected_extra_argument_only_recovers_on_corrected_call(upstream, monkeypatch, retry):
+    name = "Dentist appointments"
+    target = upstream.triggers.create_trigger(agent_name=name, payload="Checkup")
+    other = upstream.triggers.create_trigger(agent_name=name, payload="Cleaning")
+    runtime = upstream.execution.ExecutionAgentRuntime(name)
+    arguments = {"trigger_id": target.id, "status": "paused"}
+    corrected = {
+        "corrected call": ("updateTrigger", arguments),
+        "different trigger": ("updateTrigger", {**arguments, "trigger_id": other.id}),
+        "different tool": ("listTriggers", {}),
+    }[retry]
+    tool_replies = stub_llm(
+        monkeypatch, upstream.execution,
+        [("updateTrigger", {**arguments, "agent_name": name}), corrected], "Done.",
+    )
+
+    result = asyncio.run(runtime.execute("Pause the checkup reminder."))
+
+    assert [reply["status"] for reply in tool_replies] == ["error", "success"]
+    assert tool_replies[0]["error"] == "Unexpected arguments: agent_name"
+    statuses = {row.id: row.status for row in upstream.triggers.list_triggers(agent_name=name)}
+    assert statuses[target.id] == ("paused" if retry == "corrected call" else "active")
+    assert statuses[other.id] == ("paused" if retry == "different trigger" else "active")
+    assert any(
+        tag == "tool_response" and payload == "updateTrigger: Error: Unexpected arguments: agent_name"
+        for tag, _, payload in upstream.logs.iter_entries(name)
+    )
+    assert result.success is (retry == "corrected call"), result.error
+
+
 @pytest.mark.parametrize("payload", [{"triggers": []}, {"error": "", "triggers": []}])
 def test_normal_tool_data_still_completes_successfully(upstream, monkeypatch, payload):
     runtime = upstream.execution.ExecutionAgentRuntime("Dentist appointments")

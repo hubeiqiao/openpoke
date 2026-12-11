@@ -150,13 +150,13 @@ received `[SUCCESS]` (`2b06943`, `effbcf2`). An unresolved error now reaches the
 agent's own reply next to it. Only a successful retry of the same call clears the error. Regression tests cover
 both the journal and the callback.
 
+Roster writes were also fixed along the way in `8d87877` with a [lock file](server/services/execution/roster.py#L55) and [atomic replacement](server/services/execution/roster.py#L90).
+
 ## Other problems, flagged
 
 - **Unrelated requests wait for each other.** One shared batch fires its callback only when every running agent
   has finished (`batch_manager.py:98-144`). In a reproduction with a fake executor, 40 fast tasks finished by
   0.15 s, but their results arrived only at 2.0 s, together with one slow task. Fix: one batch per user request.
-- **The roster file is truncated before its lock is taken**, because it is opened with `w` first
-  (`roster.py:43-50`).
 - **Repeated `wait` calls can exhaust** the 8-step interaction loop (`interaction_agent/runtime.py:144-186`).
 - **The scheduler loop stops on one exception** while the health check still reports ok
   (`trigger_scheduler.py:58-66`, `routes/meta.py:19`).
