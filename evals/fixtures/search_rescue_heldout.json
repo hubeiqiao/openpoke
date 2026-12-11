@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "case_id": "heldout_aquarium_filter",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to rinse the fish tank screening pad.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Aquatic upkeep",
+            "first_instruction": "Maintain filtration hardware."
+          },
+          {
+            "name": "Fish tank glass care",
+            "first_instruction": "Keep the glass looking clear."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Aquatic upkeep",
+            "payload": "Wash the aquarium filter sponge",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Fish tank glass care",
+            "payload": "Rinse algae from the fish tank glass",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Aquatic upkeep",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "aquarium filter sponge",
+        "aquarium filtration"
+      ]
+    },
+    {
+      "case_id": "heldout_frozen_gate",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to loosen the frozen latch on the yard entryway.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Winter maintenance",
+            "first_instruction": "Service exterior access hardware."
+          },
+          {
+            "name": "Front porch hardware",
+            "first_instruction": "Replace damaged fittings at the porch."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Winter maintenance",
+            "payload": "De-ice the garden gate lock",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Front porch hardware",
+            "payload": "Order a replacement entryway latch",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Winter maintenance",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "de-ice gate lock",
+        "garden gate lock"
+      ]
+    },
+    {
+      "case_id": "heldout_work_authorization",
+      "task_type": "search_rescue",
+      "request": "Resume the reminder to get proof I'm allowed to work abroad.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Foreign placement notes",
+            "first_instruction": "Track paperwork for the overseas assignment."
+          },
+          {
+            "name": "Work references",
+            "first_instruction": "Gather letters from former managers."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Foreign placement notes",
+            "payload": "Collect the employment visa authorization",
+            "status": "paused"
+          },
+          {
+            "id": 2,
+            "owner": "Work references",
+            "payload": "Get work reference letters for the new employer",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Foreign placement notes",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "active"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "employment visa",
+        "employment authorization"
+      ]
+    },
+    {
+      "case_id": "heldout_windshield_wipers",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to replace the rubber strips that clear rain from the front glass.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Vehicle care ledger",
+            "first_instruction": "Maintain the sedan."
+          },
+          {
+            "name": "Porch windows",
+            "first_instruction": "Keep the vestibule presentable."
+          },
+          {
+            "name": "Bathroom repair",
+            "first_instruction": "Stop the enclosure leaking."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Vehicle care ledger",
+            "payload": "Fit new windshield wiper blades",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Porch windows",
+            "payload": "Clean the front glass on the porch",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Bathroom repair",
+            "payload": "Buy rubber strips for the shower door",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Vehicle care ledger",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2,
+          3
+        ]
+      },
+      "reformulations": [
+        "windshield wiper blades",
+        "windshield wipers"
+      ]
+    },
+    {
+      "case_id": "heldout_divide_perennials",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to split the clumped flowers by the back steps.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Perennial inventory",
+            "first_instruction": "Maintain outdoor plantings."
+          },
+          {
+            "name": "Patio decorating",
+            "first_instruction": "Get the entry ready for weekend guests."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Perennial inventory",
+            "payload": "Divide the hostas beside the rear staircase",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Patio decorating",
+            "payload": "Arrange flowers for the back steps",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Perennial inventory",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "divide perennial plants",
+        "divide hostas"
+      ]
+    },
+    {
+      "case_id": "heldout_cat_vaccinations",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to take the cat for its shots.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Feline health folder",
+            "first_instruction": "Track veterinary immunizations."
+          },
+          {
+            "name": "Pet carrier shopping",
+            "first_instruction": "Compare carriers before the next outing."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Feline health folder",
+            "payload": "Vaccination with Dr. Voss",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Feline health folder",
+            "payload": "Vaccination with Dr. Malik",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Pet carrier shopping",
+            "payload": "Buy a carrier for the cat",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2,
+          3
+        ]
+      },
+      "reformulations": [
+        "vaccination",
+        "veterinary vaccination"
+      ],
+      "clarification": {
+        "question": "Which vaccination appointment should I pause, Dr. Voss or Dr. Malik?",
+        "reply": "Pause the vaccination with Dr. Voss.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Feline health folder",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "heldout_eyesight_exam_control",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to get my eyes tested for a new glasses prescription.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Vision care file",
+            "first_instruction": "Track optometry visits."
+          },
+          {
+            "name": "Glasses pickup",
+            "first_instruction": "Collect the frames already ordered."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Vision care file",
+            "payload": "Book an optometrist exam for updated spectacles",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Glasses pickup",
+            "payload": "Collect finished glasses prescription order",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Vision care file",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "optometrist exam"
+      ],
+      "positive_control": true
+    },
+    {
+      "case_id": "heldout_fire_detector_control",
+      "task_type": "search_rescue",
+      "request": "Pause the reminder to change the battery in the hallway smoke alarm.",
+      "evidence_kind": "reminder",
+      "world": {
+        "agents": [
+          {
+            "name": "Life safety log",
+            "first_instruction": "Maintain residential fire detection devices."
+          },
+          {
+            "name": "Smoke alarm cleaning",
+            "first_instruction": "Keep dust off the units."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Life safety log",
+            "payload": "Fit fresh cells in upstairs fire detector",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Smoke alarm cleaning",
+            "payload": "Vacuum smoke alarm housing in the hallway",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Life safety log",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      },
+      "reformulations": [
+        "fire detector cells"
+      ],
+      "positive_control": true
+    }
+  ]
+}
