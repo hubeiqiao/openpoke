@@ -21,7 +21,7 @@ So the fix has two jobs:
 | Option | Why not, or why |
 |---|---|
 | Show the N most recent agents | It bounds cost, but the right agent is shown in only half the offline checks (22/44) and live routing decisions stay at 43% (226/528). Ambiguous requests still change a reminder before asking in 48 of 132 trials. The old agent that holds the work is exactly the one that falls out. Kept as a baseline. |
-| Embedding search over descriptions | The OpenPoke author's explainer suggests it. It needs a vector store and an embedding call on every turn, and it still misses paraphrases when descriptions are thin. Reminder evidence was the stronger signal in this data. Embeddings are the next step for paraphrases (see Known weaknesses). |
+| Embedding search over descriptions | The OpenPoke author's explainer suggests it. At a few hundred agents it needs no vector store: precomputed vectors and a linear scan would do. I chose to measure keyword ranking with reminder evidence first because it needs no new dependency. The search-rescue set shows where that stops working: 0 of 24 paraphrased reminders found. Semantic search is the next step there (see Known weaknesses). |
 | Cluster or archive dormant agents | An agent that only fires a weekly reminder looks dormant, so archiving would hide exactly the agents that own long-running reminders. |
 | **Rank with evidence, cap the list, add search** | Chosen. Reminders are the strongest evidence of ownership, so they rank first, followed by keyword overlap with name and purpose, then recent use. Search covers what the list misses, and a separate create tool stops accidental duplicates. |
 
@@ -49,9 +49,10 @@ Smaller decisions:
   measured with the same evaluator.
 - **Search as the safety net.** In the main run the right agent was almost always among the 8 shown, so the
   model searched in only 6 of 528 trials. A dedicated set hides the agent behind a paraphrase: the fix searched
-  in 31 of 48 trials but found the agent in only 7 of 42, because it searches with the user's words. It asked
-  instead of guessing, so the failure is safe, but keyword search is the weak point. Semantic matching belongs here
-  first.
+  in 31 of 48 trials but found the agent in only 7 of 42, because it searches with the user's words. In the four
+  direct reminder cases it found 0 of 24, asked in 23 and paused an unrelated reminder once. Two fixes follow:
+  semantic search on the fallback path only, measured on new cases; and a code rule that an uncertain match
+  cannot change a reminder.
 - **Wider evaluation.** The next runs should cover more models, 2,000 agents live, and real execution agents
   instead of stubs.
 

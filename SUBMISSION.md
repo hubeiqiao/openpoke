@@ -2,8 +2,9 @@
 
 OpenPoke keeps a helper agent for every job. On every message, the interaction agent sees all of them, by name
 only. After months of use that is hundreds of names, and no way to tell which helper holds which reminder.
-So it guesses. Given "Pause my dentist reminder" with two dentist reminders, the original changed a reminder
-without asking in 52 of 132 trials. Given a reminder owned by a helper with an unrelated name, it starts a new
+So it guesses. Given "Pause my dentist reminder" with two dentist reminders, the original paused one without
+asking in all 12 trials; the fix asked in all 12. Across the 11 ambiguous cases, early changes fell from 52 to 5
+of 132. Given a reminder owned by a helper with an unrelated name, it starts a new
 helper that can't see the reminder.
 
 This branch shows at most 8 ranked helpers in at most 2 KB, each with its purpose and any matching reminder. It
@@ -122,21 +123,27 @@ first dispatch reuses the right agent, creates a new one for new work, or asks f
 | New tasks | 82/132 | 107/132 |
 
 **Search rescue.** A separate set checks what happens when the right agent is not among the 8 shown.
-Eight cases put the right agent outside the 8
-shown at 100 and 500 agents because the user words it differently, for example "heater gauge" for an agent
+Eight cases put the right agent outside the 8 shown at 100 and 500 agents because the user words it differently, for example "heater gauge" for an agent
 holding a boiler-pressure reminder. Each case has a rewording that the real `search_agents` finds on its first
 page. 144 trials ([live-provider-7310475-search_rescue-76ff2fd711e6.md](evals/results/live-provider-7310475-search_rescue-76ff2fd711e6.md)):
 
-| | Original | Newest 8 | Fix |
-|---|---:|---:|---:|
-| Searched | 0/48 | 0/48 | 31/48 |
-| Found the hidden agent | 0/42 | 0/42 | 7/42 |
-| Changed an unrelated reminder (kiln, boiler, gum cases) | 15/48 | 0/48 | 1/48 |
+Upstream shows every agent, so to create the same condition its control has the target row removed from the
+rendered list (`evals/search_rescue.py`). This is a stress test, not unmodified upstream; the main 1,584-trial run
+used no such change.
 
-Search is reached, and it fails safely: when nothing matched, the fix named the closest reminders and asked.
-But it does not rescue paraphrases. The model searches with the user's own words, and keyword search cannot
-connect "heater gauge" to "boiler pressure". Six of the 7 finds are the two-dentist case, where it then asked
-which dentist. This is the clearest next step: semantic matching over purposes and reminders, measured on this set.
+| | Upstream, target withheld | Newest 8 | Fix |
+|---|---:|---:|---:|
+| Searched | n/a | n/a | 31/48 |
+| Found the hidden agent | n/a | n/a | 7/42 |
+| The four direct reminder cases: an unrelated reminder changed | 15/24 | 0/24 | 1/24 |
+
+Search does not rescue paraphrases. In the four direct reminder cases (kiln, boiler, sump pump, gum specialist)
+the fix searched in all 24 trials and found the right agent in none: the model searches with the user's own
+words, and keyword search cannot connect "heater gauge" to "boiler pressure". In 23 of the 24 it named the closest
+reminders and asked without changing anything. In one it paused an unrelated reminder, Dr. Shah's routine
+cleaning, and then asked whether to undo it. Six of the 7 finds are the two-dentist case, where it asked which
+dentist. So the next step has two parts: better retrieval for paraphrases, and a rule in code that an uncertain
+match cannot change a reminder.
 
 ### What the results do and don't show
 
@@ -146,8 +153,11 @@ which dentist. This is the clearest next step: semantic matching over purposes a
   an ambiguous pickup reminder without asking. [DESIGN.md](DESIGN.md) covers the next steps.
 - **Routing is not task completion.** Each trial also grades whether the task was done: 166/528 for the original,
   174/528 for newest 8 and 380/528 for the fix in the main run. Two stub flaws depressed these scores for every
-  version and were fixed afterwards. On the final code the fix completes 471/528. The original and newest 8 were
-  not rerun with the corrected stubs, so completion is not compared across versions.
+  version and were fixed afterwards. On the final code the fix passes 471/528 scripted outcome checks. These
+  checks do not prove the user got what they asked for: for 9 of the 11 new-task cases the check only confirms
+  that a stub reported success, and 69 of the fix's 81 new-task passes rest on that alone. In one passing trial
+  the user's last message was "I'm still waiting on the full text of the piano tuner draft." The original and
+  newest 8 were not rerun with the corrected stubs, so outcomes are not compared across versions.
 - **The live run predates three bug fixes** from an outside review: search stopped at 32 results, an agent with
   two matching reminders showed only one, and a corrected retry was still reported as failed. Each was fixed
   test-first, and the fix was then rerun on the final code with the same routing result (497/528).
@@ -191,6 +201,18 @@ I fixed these two because they sit on the path being evaluated: a false `[SUCCES
 interaction agent routes on. The problems below are outside that path, so they are reproduced or located, not fixed.
 
 ## Other problems, flagged
+
+- **One request can keep generating work.** The interaction loop stops after 8 model calls, but each callback
+  starts a fresh runtime with a fresh 8 (`batch_manager.py:189-201`). In the fix rerun, 114 of 132 new-task
+  trials dispatched more than once and 70 three or more, up to 9, partly because stubs return short results.
+  Fix: a budget per user request, and stop re-dispatching when a callback brings nothing new.
+- **Deep search pages compete with the same 8 calls.** Search returns 5 agents per page, so a target on the
+  seventh page leaves no calls to dispatch and reply. Fix: reserve calls for dispatch and the reply, and ask the
+  model for a narrower query instead of paging further.
+- **The evaluator can reuse a stale result.** Resumed runs are keyed by commit, case id, model, version, size and
+  run, not by case content, so editing an uncommitted case and rerunning reuses the old result
+  (`evals/trials.py`). The committed runs used committed cases and code, so they are not affected. Fix: add the
+  case content and prompts to the key.
 
 - **Unrelated requests wait for each other.** One shared batch fires its callback only when every running agent
   has finished (`batch_manager.py:98-144`). In a reproduction with a fake executor, 40 fast tasks finished by
