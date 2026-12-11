@@ -93,6 +93,8 @@ code (`live-provider-2909092-fix44.*`), and the search-rescue runs. The main run
 fixes: search capped at 32 results, a second matching reminder per agent hidden, and a corrected retry still
 reported as failed.
 
+The `a66caa488aa5-MIXED-CODE.jsonl` journal is retained as a record of the stopped run and excluded from reported results.
+
 The first provider artifacts, `live-provider-1be55a8.json` and `.md`, are
 retained as recorded from fixture v2. Their turn grades and dispatch events
 can be audited, but they cannot recover model wording, tool arguments, mailbox
