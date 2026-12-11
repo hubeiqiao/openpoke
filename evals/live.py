@@ -6,18 +6,17 @@ import math
 from collections import defaultdict, deque
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from .experiments import target_name
 from .offline import padded_world
-from .sandbox import load_version, seed_world, snapshot
+from .sandbox import seed_world, snapshot
 from .scenario import EXECUTION_PROTOCOL, ScriptedExecutor, ScriptedModel, grade
 from .search_rescue import (
     assert_target_hidden, grade_rescue, hold_out_upstream, is_rescue, observed_pages,
     rescue_scores, rescue_table, rescue_world, roster_names, target_for,
 )
+from .trials import run_matrix
 
 VERSIONS = ("upstream", "last8", "fix")
 
@@ -57,7 +56,8 @@ class MeteredClient:
                 except ValueError as exc:
                     self.setup_error = exc
                     raise
-            self.search_pages.update(observed_pages(messages))
+            for call_id, page in observed_pages(messages):
+                self.search_pages[call_id, json.dumps(page, sort_keys=True)] = page
         system = f"{system or ''}\n\n{EXECUTION_PROTOCOL}"
         call = {
             "prompt_bytes": _size({"messages": [{"role": "system", "content": system}, *messages], "tools": tools}),
@@ -275,21 +275,6 @@ async def run_case(
             upstream_target_withheld=lab.version == "upstream" and target_for(case) is not None,
         )
     return row
-
-
-async def run_matrix(cases, versions, sizes, runs, model, *, api_key=None, price=None):
-    rows = []
-    with TemporaryDirectory(prefix="openpoke-eval-") as temporary:
-        for version in versions:
-            with load_version(version, Path(temporary) / version, model, api_key) as lab:
-                for index, case in enumerate(cases):
-                    for size in sizes:
-                        for run in range(1, runs + 1):
-                            rows.append(await run_case(
-                                lab, case, size, run, position=("first", "last")[index % 2],
-                                dry_run=api_key is None, price=price,
-                            ))
-    return rows
 
 
 def estimate(rows, price: Price | None, repeats: int = 1, calibration=None) -> dict:

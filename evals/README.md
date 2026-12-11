@@ -141,3 +141,22 @@ in delivered search results, the expected reuse or clarify/create action,
 unnecessary creations, and SQLite state. Scripted searches follow real
 cursors and dispatch only after the target appears in a tool reply. The dry
 run tests the harness and search plumbing.
+
+## Trial checkpoints and workers
+
+Live and dry runs append each finished trial to a JSONL journal and print a
+progress line. By default the journal is `evals/results/live-<mode>-<sha>.jsonl`.
+Pass `--journal /path/to/run.jsonl` to choose a separate checkpoint and write
+the final JSON and Markdown beside it. Rerunning the same command skips rows
+with a matching SHA, model, mode, case, version, roster size and run number.
+A partial final line from an interruption is discarded on resume.
+
+`--jobs 4` runs up to four trials in isolated worker processes. Each parallel
+trial has its own imports, roster, SQLite database and event loop. Final
+reports follow matrix order regardless of worker completion order.
+
+```sh
+python -m evals.run live --model anthropic/claude-haiku-5.5 \
+  --cases all search_rescue --versions upstream,last8,fix \
+  --sizes 10,500 --runs 1 --jobs 4 --dry-run
+```

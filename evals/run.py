@@ -19,13 +19,12 @@ PILOT_CASES = (
 )
 
 
-def _write(stem: str, data: str, table: str) -> None:
-    results = ROOT / "evals" / "results"
-    results.mkdir(exist_ok=True)
+def _write(stem: str, data: str, table: str, *, results: Path = ROOT / "evals" / "results") -> None:
+    results.mkdir(parents=True, exist_ok=True)
     for extension, content in (("json", data), ("md", table)):
         path = results / f"{stem}.{extension}"
         path.write_text(content, encoding="utf-8")
-        print(f"Wrote {path.relative_to(ROOT)}")
+        print(f"Wrote {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}")
 
 
 def _offline(sha: str, experiments: bool):
@@ -76,6 +75,8 @@ def _live(args, sha: str, parser):
         parser.error("Versions must be a unique list drawn from upstream,last8,fix")
     if len(sizes) != len(set(sizes)) or any(size < 2 or size > 2000 for size in sizes) or args.runs < 1:
         parser.error("Choose unique sizes between 2 and 2000 and a positive run count")
+    if args.jobs < 1:
+        parser.error("Choose a positive worker count")
     if any(case["task_type"] == "search_rescue" for case in cases) and min(sizes) < 10:
         parser.error("Search-rescue layouts require at least 10 agents")
     rates = args.input_price_per_million, args.output_price_per_million
@@ -100,8 +101,17 @@ def _live(args, sha: str, parser):
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
 
+    suffix = "dry" if args.dry_run else "provider"
+    journal = (args.journal or ROOT / "evals" / "results" / f"live-{suffix}-{sha}.jsonl").resolve()
+    if journal.suffix != ".jsonl":
+        parser.error("The trial journal must have a .jsonl suffix")
+    source_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    tracking = {"journal": journal, "source_sha": source_sha, "progress": lambda line: print(line, flush=True)}
     repeats = 1 if args.estimate_only or not args.dry_run else args.runs
-    scripted = asyncio.run(run_matrix(cases, versions, sizes, repeats, args.model))
+    scripted = asyncio.run(run_matrix(
+        cases, versions, sizes, repeats, args.model, jobs=args.jobs,
+        **(tracking if args.dry_run and not args.estimate_only else {}),
+    ))
     budget = estimate(scripted, price, args.runs if repeats == 1 else 1, calibration)
     if args.estimate_only or not args.dry_run:
         print(cost_line(args.model, budget), flush=True)
@@ -115,13 +125,14 @@ def _live(args, sha: str, parser):
         key = os.environ.get("OPENROUTER_API_KEY")
         if not key:
             parser.error("Set OPENROUTER_API_KEY for a provider run, or use --dry-run")
-        rows = asyncio.run(run_matrix(cases, versions, sizes, args.runs, args.model, api_key=key, price=price))
+        rows = asyncio.run(run_matrix(
+            cases, versions, sizes, args.runs, args.model, api_key=key, price=price, jobs=args.jobs, **tracking,
+        ))
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
     report.update(source_sha=sha, fixture_version=fixtures["version"])
     if report["search_rescue"]["by_case"]:
         report["search_rescue"]["fixture_version"] = rescue_fixtures["version"]
-    suffix = "dry" if args.dry_run else "provider"
-    _write(f"live-{suffix}-{sha}", result_json(report), live_markdown(report))
+    _write(journal.stem, result_json(report), live_markdown(report), results=journal.parent)
     print(live_overview(report), end="")
 
 
@@ -153,6 +164,8 @@ def main() -> None:
     live.add_argument("--versions", default="upstream,last8,fix")
     live.add_argument("--sizes", default="2,10,100,500")
     live.add_argument("--runs", type=int, default=1)
+    live.add_argument("--jobs", type=int, default=1, help="Number of isolated trial workers")
+    live.add_argument("--journal", type=Path, help="Resume from this JSONL journal and write reports beside it")
     live.add_argument("--dry-run", action="store_true")
     live.add_argument("--estimate-only", action="store_true")
     live.add_argument("--input-price-per-million", type=float)
