@@ -93,7 +93,11 @@ code (`live-provider-2909092-fix44.*`), and the search-rescue runs. The main run
 fixes: search capped at 32 results, a second matching reminder per agent hidden, and a corrected retry still
 reported as failed.
 
-The `a66caa488aa5-MIXED-CODE.jsonl` journal is retained as a record of the stopped run and excluded from reported results.
+The `a66caa488aa5-UNFROZEN.jsonl` journal records 269 trials (upstream 96, fix 96,
+fix_reform 77, and no safeguard trials). The runner used a mutable working
+directory, so we cannot guarantee a single source snapshot. We excluded the
+stopped run from reported results and reran it from a frozen checkout. Cost is
+computed from tokens ($2.64); the provider reported $0.
 
 The first provider artifacts, `live-provider-1be55a8.json` and `.md`, are
 retained as recorded from fixture v2. Their turn grades and dispatch events
