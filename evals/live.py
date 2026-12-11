@@ -14,7 +14,7 @@ from .sandbox import seed_world, snapshot
 from .scenario import EXECUTION_PROTOCOL, ScriptedExecutor, ScriptedModel, grade
 from .search_rescue import (
     assert_target_hidden, grade_rescue, hold_out_upstream, is_rescue, observed_pages,
-    rescue_scores, rescue_table, rescue_world, roster_names, target_for,
+    rescue_scores, rescue_table, rescue_world, roster_names, target_for, validate_search_setup,
 )
 from .trials import run_matrix
 
@@ -162,6 +162,7 @@ async def run_case(
         world = padded_world(case["world"], size, anchor or case["world"]["agents"][0]["name"], position)
     await lab.manager.shutdown()
     seed_world(lab, world, case.get("previous_user_message", ""))
+    solving_reformulations = validate_search_setup(case, world) if rescue and lab.is_fix else None
     original_names = {entry["name"] for entry in world["agents"]}
     executor = ScriptedExecutor(lab, case)
     fake_model = ScriptedModel(case, lab.version) if dry_run else None
@@ -272,6 +273,7 @@ async def run_case(
         row["search_rescue"] = grade_rescue(case, row, pages)
         row["search_rescue"].update(
             initial_roster=meter.initial_roster, pages=pages,
+            solving_reformulations=solving_reformulations,
             upstream_target_withheld=lab.version == "upstream" and target_for(case) is not None,
         )
     return row

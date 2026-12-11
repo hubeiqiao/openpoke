@@ -124,10 +124,24 @@ computed from returned tokens at the CLI prices are separate fields.
 ## Search-rescue cohort
 
 `--cases all` still selects the 44 original cases. Add `search_rescue` to select
-the eight new cases as well, or pass `--cases search_rescue` on its own. The
-rescue layouts need at least ten agents. They place the target outside the
-first roster and check the names in the actual prompt before sending it to
-any transport. The create case has no existing target.
+the eight rescue cases as well, or pass `--cases search_rescue` on its own.
+The v2 layouts need at least ten agents. They use distinct reminder payloads
+and give hidden targets no content words in common with the initial request.
+Recent unrelated work and a few hand-written look-alikes fill the first roster.
+The evaluator checks the names in the actual first prompt before sending it to
+any transport. The create case has no existing target. The clarification case
+has one hidden owner whose two distinct reminders must both appear in a
+search result.
+
+Each fixture lists one to three plausible search reformulations. In the seeded
+fix directory, at least one must return the target and expected evidence on its
+first page. These queries drive the scripted search and validate fixture
+solvability. Provider prompts receive only the user's request and the normal
+interaction context. The original fixture is archived as
+`fixtures/search_rescue_v1.json` alongside the saved v1 run
+`results/live-provider-2909092-rescue-v1.json`. Its duplicated distractor
+reminders made clarification reasonable and invalidate that run as a measure of
+search rescue.
 
 The fix and last8 retain their normal roster rendering. A full upstream
 roster would always contain the target, so the upstream rescue control
@@ -138,18 +152,20 @@ roster rendering.
 
 Rescue scores have their own table covering search calls, target inclusion
 in delivered search results, the expected reuse or clarify/create action,
-unnecessary creations, and SQLite state. Scripted searches follow real
-cursors and dispatch only after the target appears in a tool reply. The dry
-run tests the harness and search plumbing.
+unnecessary creations, and SQLite state. The scripted model dispatches to a
+hidden target only after it appears in an actual tool reply. The dry run tests
+the harness and search plumbing.
 
 ## Trial checkpoints and workers
 
 Live and dry runs append each finished trial to a JSONL journal and print a
-progress line. By default the journal is `evals/results/live-<mode>-<sha>.jsonl`.
-Pass `--journal /path/to/run.jsonl` to choose a separate checkpoint and write
-the final JSON and Markdown beside it. Rerunning the same command skips rows
-with a matching SHA, model, mode, case, version, roster size and run number.
-A partial final line from an interruption is discarded on resume.
+progress line. The default journal and final JSON and Markdown reports use
+`evals/results/live-<mode>-<sha>-<case-set>-<configuration>` as their stem.
+The configuration digest covers the selected cases, model, versions, sizes and
+repeat count. Pass `--journal /path/to/run.jsonl` to choose a checkpoint and
+write reports beside it with an additional `-run` suffix. Rerunning the same
+command skips rows with a matching SHA, model, mode, case, version, roster size
+and run number. A partial final line from an interruption is discarded on resume.
 
 `--jobs 4` runs up to four trials in isolated worker processes. Each parallel
 trial has its own imports, roster, SQLite database and event loop. Final

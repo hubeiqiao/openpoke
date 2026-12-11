@@ -42,7 +42,7 @@ PROJECTS = (
 )
 
 
-def distractor_agents(count: int, exclude: set[str] | None = None) -> list[Agent]:
+def distractor_agents(count: int, exclude: set[str] | None = None, *, accept=None) -> list[Agent]:
     """Return a prefix of a seeded pool of realistic, uniquely named agents."""
     excluded = exclude or set()
     pool = [
@@ -56,7 +56,7 @@ def distractor_agents(count: int, exclude: set[str] | None = None) -> list[Agent
     ]
     pool.extend({"name": name, "first_instruction": instruction} for name, instruction in PROJECTS)
     random.Random(SEED).shuffle(pool)
-    eligible = [agent for agent in pool if agent["name"] not in excluded]
+    eligible = [agent for agent in pool if agent["name"] not in excluded and (accept is None or accept(agent))]
     if not 0 <= count <= len(eligible):
         raise ValueError(f"Requested {count} distractors from a pool of {len(eligible)}")
     return eligible[:count]

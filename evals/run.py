@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -41,6 +42,10 @@ def _offline(sha: str, experiments: bool):
         print(table, end="")
 
 
+def _case_selectors(requested):
+    return [token.strip() for value in requested for token in value.split(",")]
+
+
 def _select_cases(requested, cases, rescue_cases=()):
     by_id = {case["case_id"]: case for case in [*cases, *rescue_cases]}
     groups = {
@@ -48,14 +53,21 @@ def _select_cases(requested, cases, rescue_cases=()):
         "pilot": PILOT_CASES,
         "search_rescue": [case["case_id"] for case in rescue_cases],
     }
-    selectors = [token.strip() for value in requested for token in value.split(",")]
-    ids = [case_id for key in selectors for case_id in groups.get(key, (key,))]
+    ids = [case_id for key in _case_selectors(requested) for case_id in groups.get(key, (key,))]
     if len(ids) != len(set(ids)):
         raise ValueError("Case IDs must be unique")
     try:
         return [by_id[case_id] for case_id in ids]
     except KeyError as exc:
         raise ValueError(f"Unknown case: {exc.args[0]}") from None
+
+
+def _live_run_label(requested, cases, model, versions, sizes, runs):
+    selectors = _case_selectors(requested)
+    case_set = "-".join(selectors) if set(selectors) <= {"all", "pilot", "search_rescue"} else "custom"
+    identity = ([case["case_id"] for case in cases], model, versions, sizes, runs)
+    digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()[:12]
+    return f"{case_set}-{digest}"
 
 
 def _live(args, sha: str, parser):
@@ -102,9 +114,13 @@ def _live(args, sha: str, parser):
             parser.error(str(exc))
 
     suffix = "dry" if args.dry_run else "provider"
-    journal = (args.journal or ROOT / "evals" / "results" / f"live-{suffix}-{sha}.jsonl").resolve()
+    label = _live_run_label(args.cases, cases, args.model, versions, sizes, args.runs)
+    stem = f"live-{suffix}-{sha}-{label}"
+    journal = (args.journal or ROOT / "evals" / "results" / f"{stem}.jsonl").resolve()
     if journal.suffix != ".jsonl":
         parser.error("The trial journal must have a .jsonl suffix")
+    if args.journal:
+        stem = f"{stem}-{journal.stem}"
     source_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     tracking = {"journal": journal, "source_sha": source_sha, "progress": lambda line: print(line, flush=True)}
     repeats = 1 if args.estimate_only or not args.dry_run else args.runs
@@ -129,10 +145,10 @@ def _live(args, sha: str, parser):
             cases, versions, sizes, args.runs, args.model, api_key=key, price=price, jobs=args.jobs, **tracking,
         ))
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
-    report.update(source_sha=sha, fixture_version=fixtures["version"])
+    report.update(source_sha=sha, fixture_version=fixtures["version"], case_set=_case_selectors(args.cases))
     if report["search_rescue"]["by_case"]:
         report["search_rescue"]["fixture_version"] = rescue_fixtures["version"]
-    _write(journal.stem, result_json(report), live_markdown(report), results=journal.parent)
+    _write(stem, result_json(report), live_markdown(report), results=journal.parent)
     print(live_overview(report), end="")
 
 

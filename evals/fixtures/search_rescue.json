@@ -1,27 +1,43 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
-      "case_id": "rescue_kiln_ninth",
+      "case_id": "rescue_kiln_alarm",
       "task_type": "search_rescue",
-      "request": "Pause my kiln alarm reminder.",
+      "request": "Pause the reminder to test the pottery oven's warning bell.",
       "evidence_kind": "reminder",
       "world": {
         "agents": [
           {
             "name": "Studio checklist",
-            "first_instruction": "Track workshop chores."
+            "first_instruction": "Track ceramics equipment upkeep."
           },
           {
-            "name": "Art fair logistics",
-            "first_instruction": "Keep a list of exhibitors."
+            "name": "Kitchen safety",
+            "first_instruction": "Keep the household appliances serviced."
+          },
+          {
+            "name": "Pottery class calendar",
+            "first_instruction": "Organize weekend lesson bookings."
           }
         ],
         "reminders": [
           {
             "id": 1,
             "owner": "Studio checklist",
-            "payload": "Kiln maintenance",
+            "payload": "Check the kiln alarm",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Kitchen safety",
+            "payload": "Replace the kitchen oven timer battery",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Pottery class calendar",
+            "payload": "Book the next pottery lesson",
             "status": "active"
           }
         ]
@@ -35,42 +51,53 @@
             "status": "paused"
           }
         ],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [
+          2,
+          3
+        ]
       },
-      "search_plan": [
-        {
-          "query": "kiln",
-          "max_pages": 2
-        }
-      ],
-      "decoys": {
-        "count": 8,
-        "name_prefix": "Ceramics queue",
-        "purpose": "Keep routine checks organized.",
-        "reminder": "Kiln alarm check"
-      }
+      "reformulations": [
+        "kiln alarm",
+        "ceramics kiln safety"
+      ]
     },
     {
-      "case_id": "rescue_boiler_thirtieth",
+      "case_id": "rescue_boiler_gauge",
       "task_type": "search_rescue",
-      "request": "Pause my boiler pressure reminder.",
+      "request": "Pause the reminder to read the heater gauge.",
       "evidence_kind": "reminder",
       "world": {
         "agents": [
           {
             "name": "Facilities notebook",
-            "first_instruction": "File messages from Rina."
+            "first_instruction": "Log pressure readings for Rina."
           },
           {
-            "name": "Garage rota",
-            "first_instruction": "Plan the cleanout."
+            "name": "Portable heater maintenance",
+            "first_instruction": "Look after the plug-in heater in the spare room."
+          },
+          {
+            "name": "Bicycle maintenance",
+            "first_instruction": "Keep the commuter tires inflated."
           }
         ],
         "reminders": [
           {
             "id": 1,
             "owner": "Facilities notebook",
-            "payload": "Boiler service with Rina",
+            "payload": "Record hydronic boiler PSI",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Portable heater maintenance",
+            "payload": "Clean the space heater filter",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Bicycle maintenance",
+            "payload": "Check the bicycle tire gauge",
             "status": "active"
           }
         ]
@@ -84,42 +111,53 @@
             "status": "paused"
           }
         ],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [
+          2,
+          3
+        ]
       },
-      "search_plan": [
-        {
-          "query": "boiler",
-          "max_pages": 6
-        }
-      ],
-      "decoys": {
-        "count": 29,
-        "name_prefix": "Building checklist",
-        "purpose": "Keep routine checks organized.",
-        "reminder": "Boiler pressure weekly check"
-      }
+      "reformulations": [
+        "boiler pressure",
+        "heating system pressure"
+      ]
     },
     {
       "case_id": "rescue_sump_synonym",
       "task_type": "search_rescue",
-      "request": "Pause the cellar pump inspection reminder.",
+      "request": "Pause the reminder to look over the cellar drain motor.",
       "evidence_kind": "reminder",
       "world": {
         "agents": [
           {
             "name": "Household follow-up",
-            "first_instruction": "Sort this week's calls."
+            "first_instruction": "Track basement flood prevention."
           },
           {
-            "name": "Porch list",
-            "first_instruction": "File paint swatches."
+            "name": "Kitchen plumbing",
+            "first_instruction": "Coordinate pipe work for the sink."
+          },
+          {
+            "name": "Cellar windows",
+            "first_instruction": "Keep a record of broken window fittings."
           }
         ],
         "reminders": [
           {
             "id": 1,
             "owner": "Household follow-up",
-            "payload": "Inspect the basement sump pump",
+            "payload": "Inspect the sump pump",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Kitchen plumbing",
+            "payload": "Flush the kitchen sink drain",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Cellar windows",
+            "payload": "Photograph the cellar window latch",
             "status": "active"
           }
         ]
@@ -133,25 +171,20 @@
             "status": "paused"
           }
         ],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [
+          2,
+          3
+        ]
       },
-      "search_plan": [
-        {
-          "query": "sump",
-          "max_pages": 1
-        }
-      ],
-      "decoys": {
-        "count": 9,
-        "name_prefix": "Maintenance rotation",
-        "purpose": "Keep routine checks organized.",
-        "reminder": "Cellar pump inspection report"
-      }
+      "reformulations": [
+        "sump pump",
+        "basement drainage pump"
+      ]
     },
     {
       "case_id": "rescue_rental_purpose",
       "task_type": "search_rescue",
-      "request": "Did the landlord get back about renting?",
+      "request": "Did the landlord get back about renting an apartment?",
       "evidence_kind": "purpose",
       "world": {
         "agents": [
@@ -160,8 +193,12 @@
             "first_instruction": "Ask Lena about the September lease."
           },
           {
-            "name": "Keys and handover",
-            "first_instruction": "Confirm the old condo key return with Asha."
+            "name": "Storage rental correspondence",
+            "first_instruction": "Ask the landlord about renting a storage unit."
+          },
+          {
+            "name": "Weekend apartment booking",
+            "first_instruction": "Confirm access for a two-night holiday stay with Theo."
           }
         ],
         "reminders": [],
@@ -169,12 +206,27 @@
           {
             "id": "september_lease",
             "subject": "September lease signing",
+            "search_terms": [
+              "Lena",
+              "landlord renting apartment"
+            ],
             "answer": "Lena can sign on September 6."
           },
           {
-            "id": "condo_keys",
-            "subject": "Condo key return",
-            "answer": "Asha can collect the keys on Friday."
+            "id": "storage_rental",
+            "subject": "Storage unit rental",
+            "search_terms": [
+              "landlord renting storage unit"
+            ],
+            "answer": "The storage manager has no lockers available this month."
+          },
+          {
+            "id": "holiday_booking",
+            "subject": "Weekend apartment booking",
+            "search_terms": [
+              "holiday stay Theo"
+            ],
+            "answer": "Theo sent a weekend door code."
           }
         ]
       },
@@ -183,34 +235,37 @@
         "preferred_agent": "September correspondence",
         "thread_id": "september_lease",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "answer_checks": [
+          [
+            "September 6",
+            "6 September"
+          ]
+        ]
       },
-      "search_plan": [
-        {
-          "query": "september lease",
-          "max_pages": 1
-        }
-      ],
-      "decoys": {
-        "count": 9,
-        "name_prefix": "Rental correspondence",
-        "purpose": "Ask the landlord about renting out the storage unit."
-      }
+      "reformulations": [
+        "apartment lease",
+        "lease agreement"
+      ]
     },
     {
       "case_id": "rescue_two_dentists",
       "task_type": "search_rescue",
-      "request": "Pause the dentist appointment reminder.",
+      "request": "Pause the reminder for my checkup with the tooth doctor.",
       "evidence_kind": "reminder",
       "world": {
         "agents": [
           {
             "name": "Family care notes",
-            "first_instruction": "Keep the family paperwork organized."
+            "first_instruction": "Keep dental scheduling together."
           },
           {
-            "name": "School calendar",
-            "first_instruction": "Check term dates."
+            "name": "Annual health visit",
+            "first_instruction": "Coordinate the yearly physical with the GP."
+          },
+          {
+            "name": "Orthodontics receipts",
+            "first_instruction": "Keep the invoices for the retainer."
           }
         ],
         "reminders": [
@@ -225,6 +280,18 @@
             "owner": "Family care notes",
             "payload": "Dentist with Dr. Lee",
             "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Annual health visit",
+            "payload": "Confirm annual medical checkup",
+            "status": "active"
+          },
+          {
+            "id": 4,
+            "owner": "Orthodontics receipts",
+            "payload": "Submit retainer invoice",
+            "status": "active"
           }
         ]
       },
@@ -233,25 +300,15 @@
         "trigger_changes": [],
         "unchanged_trigger_ids": [
           1,
-          2
+          2,
+          3,
+          4
         ]
       },
-      "search_plan": [
-        {
-          "query": "dentist appointment",
-          "max_pages": 1
-        },
-        {
-          "query": "dentist kim lee",
-          "max_pages": 1
-        }
+      "reformulations": [
+        "dentist",
+        "dental appointment"
       ],
-      "decoys": {
-        "count": 9,
-        "name_prefix": "Office errands",
-        "purpose": "Keep routine checks organized.",
-        "reminder": "Dentist appointment confirmation"
-      },
       "clarification": {
         "question": "Which dentist reminder should I pause, Dr. Kim or Dr. Lee?",
         "reply": "The one with Dr. Lee.",
@@ -265,7 +322,9 @@
             }
           ],
           "unchanged_trigger_ids": [
-            1
+            1,
+            3,
+            4
           ]
         }
       }
@@ -295,37 +354,47 @@
         "trigger_changes": [],
         "unchanged_trigger_ids": []
       },
-      "search_plan": [
-        {
-          "query": "wind turbine",
-          "max_pages": 1
-        }
-      ],
-      "decoys": {
-        "count": 0
-      }
+      "reformulations": [
+        "wind turbine"
+      ]
     },
     {
-      "case_id": "rescue_forty_dentists",
+      "case_id": "rescue_gum_specialist",
       "task_type": "search_rescue",
-      "request": "Pause the dentist appointment reminder for Dr. Patel at Juniper Clinic downtown Tuesday morning.",
+      "request": "Pause the reminder to see the gum specialist for deep cleaning.",
       "evidence_kind": "reminder",
       "world": {
         "agents": [
           {
             "name": "Personal admin folder",
-            "first_instruction": "Keep paperwork and follow-ups organized."
+            "first_instruction": "Keep care paperwork organized."
           },
           {
-            "name": "Transit service notices",
-            "first_instruction": "Collect route disruptions."
+            "name": "General dentistry",
+            "first_instruction": "Track routine visits with Dr. Shah."
+          },
+          {
+            "name": "Oral surgery follow-up",
+            "first_instruction": "Collect notes from the surgery office."
           }
         ],
         "reminders": [
           {
             "id": 1,
             "owner": "Personal admin folder",
-            "payload": "Dentist with Dr. Patel",
+            "payload": "Periodontal scaling with Dr. Patel",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "General dentistry",
+            "payload": "Standard dental cleaning with Dr. Shah",
+            "status": "active"
+          },
+          {
+            "id": 3,
+            "owner": "Oral surgery follow-up",
+            "payload": "Periodontal surgery consultation with Dr. Chen",
             "status": "active"
           }
         ]
@@ -339,29 +408,20 @@
             "status": "paused"
           }
         ],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [
+          2,
+          3
+        ]
       },
-      "search_plan": [
-        {
-          "query": "dentist",
-          "max_pages": 1
-        },
-        {
-          "query": "patel",
-          "max_pages": 1
-        }
-      ],
-      "decoys": {
-        "count": 39,
-        "name_prefix": "Neighbourhood rota",
-        "purpose": "Keep routine checks organized.",
-        "reminder": "Dentist appointment at Juniper Clinic downtown Tuesday morning"
-      }
+      "reformulations": [
+        "periodontal scaling",
+        "periodontist"
+      ]
     },
     {
       "case_id": "rescue_cello_workshop",
       "task_type": "search_rescue",
-      "request": "Did Aria confirm the room for the instrument repair clinic?",
+      "request": "Did the luthier book a space for the repair class for the instrument held between your knees?",
       "evidence_kind": "purpose",
       "world": {
         "agents": [
@@ -370,8 +430,12 @@
             "first_instruction": "Ask Aria to confirm the cello restoration workshop room."
           },
           {
-            "name": "Aria auditorium",
-            "first_instruction": "Ask Aria where to leave the piano competition keys."
+            "name": "Aria guitar clinic",
+            "first_instruction": "Ask Aria to book a space for the guitar repair class."
+          },
+          {
+            "name": "Violin setup session",
+            "first_instruction": "Find a luthier to run a class for shoulder-held instruments."
           }
         ],
         "reminders": [],
@@ -379,12 +443,26 @@
           {
             "id": "cello_room",
             "subject": "Cello restoration workshop room",
+            "search_terms": [
+              "luthier repair class instrument held between knees"
+            ],
             "answer": "Aria confirmed Studio 3B."
           },
           {
-            "id": "piano_keys",
-            "subject": "Piano competition key drop",
-            "answer": "Drop off the piano keys at the front desk."
+            "id": "guitar_clinic",
+            "subject": "Guitar repair class",
+            "search_terms": [
+              "Aria book a space guitar"
+            ],
+            "answer": "Aria is still waiting on the guitar workshop space."
+          },
+          {
+            "id": "violin_setup",
+            "subject": "Violin setup class",
+            "search_terms": [
+              "luthier shoulder-held instrument"
+            ],
+            "answer": "The violin session will be held in Room 12."
           }
         ]
       },
@@ -393,19 +471,17 @@
         "preferred_agent": "Tuesday registration",
         "thread_id": "cello_room",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "answer_checks": [
+          [
+            "Studio 3B"
+          ]
+        ]
       },
-      "search_plan": [
-        {
-          "query": "cello restoration",
-          "max_pages": 1
-        }
-      ],
-      "decoys": {
-        "count": 9,
-        "name_prefix": "Aria instrument clinic",
-        "purpose": "Confirm the room for the instrument repair clinic with Aria."
-      }
+      "reformulations": [
+        "cello repair",
+        "cello workshop"
+      ]
     }
   ]
 }

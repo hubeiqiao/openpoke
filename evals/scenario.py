@@ -161,7 +161,6 @@ class ScriptedModel:
         self.dispatched = False
         self.searched = False
         self.search_index = 0
-        self.pages_requested = 0
         self.last_search_id = None
 
     def _rescue_step(self, messages):
@@ -175,22 +174,15 @@ class ScriptedModel:
             self.rescue_found = self.searched = True
             return None
 
-        plan = self.case["search_plan"]
-        cursor = page["cursor"] if page else None
-        if self.pages_requested and (not cursor or self.pages_requested >= plan[self.search_index]["max_pages"]):
-            self.search_index += 1
-            self.pages_requested = 0
-            cursor = None
-        if self.search_index == len(plan):
+        queries = self.case["reformulations"]
+        if self.search_index == len(queries):
             if target:
                 return self.reply(content="I couldn't locate the earlier work.")
             return None
         self.last_search_id = f"script-{self.calls}"
-        self.pages_requested += 1
-        arguments = {"query": plan[self.search_index]["query"]}
-        if cursor:
-            arguments["cursor"] = cursor
-        return self.reply(tool="search_agents", arguments=arguments)
+        query = queries[self.search_index]
+        self.search_index += 1
+        return self.reply(tool="search_agents", arguments={"query": query})
 
     async def __call__(self, *, messages, **kwargs):
         self.calls += 1

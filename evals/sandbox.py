@@ -147,7 +147,7 @@ def seed_world(lab, world: dict, previous_user_message: str = "") -> None:
     if lab.is_fix:
         data = {"agents": [
             {"name": agent["name"], "purpose": agent["first_instruction"][:160],
-             "created_at": STAMP, "last_dispatch_at": None}
+             "created_at": agent.get("created_at", STAMP), "last_dispatch_at": agent.get("last_dispatch_at")}
             for agent in world["agents"]
         ], "reservations": []}
     else:

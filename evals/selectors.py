@@ -74,6 +74,7 @@ _ranking_path = Path(__file__).resolve().parents[1] / "server" / "agents" / "age
 _spec = spec_from_file_location("openpoke_offline_ranking", _ranking_path)
 _ranking = module_from_spec(_spec)
 _spec.loader.exec_module(_ranking)
+agent_keywords = _ranking.keywords
 
 
 def _evidence_selection(

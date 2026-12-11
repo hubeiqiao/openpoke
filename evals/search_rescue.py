@@ -9,8 +9,19 @@ from unittest.mock import patch
 from xml.etree import ElementTree
 
 from .offline import distractor_agents
+from .selectors import agent_keywords
 
 FIXTURES = Path(__file__).parent / "fixtures" / "search_rescue.json"
+RECENT_WORK = (
+    ("Friday groceries", "Organize the ingredients for dinner."),
+    ("Airport train", "Compare departures for Sofia's trip."),
+    ("Choir rehearsal", "Collect sheet music from Meera."),
+    ("Recycling rota", "Find volunteers for Saturday."),
+    ("Quarterly receipts", "File expense records from December."),
+    ("Museum passes", "Check admission prices for grandparents."),
+    ("School fundraiser", "Track offers for the silent auction."),
+    ("Hiking photos", "Sort the pictures from the lake trail."),
+)
 METRICS = (
     ("search_called", "Search called"),
     ("expected_agent_found", "Target found"),
@@ -31,17 +42,63 @@ def target_for(case):
 
 def rescue_world(case, size):
     world = case["world"]
-    agents = list(world["agents"])
-    reminders = list(world["reminders"])
-    spec = case["decoys"]
-    for index in range(min(spec["count"], size - len(agents))):
-        name = f"{spec['name_prefix']} {index + 1:02d}"
-        agents.append({"name": name, "first_instruction": spec["purpose"]})
-        if "reminder" in spec:
-            next_id = max([row["id"] for row in reminders], default=0) + 1
-            reminders.append({"id": next_id, "owner": name, "payload": spec["reminder"], "status": "active"})
-    agents.extend(distractor_agents(size - len(agents), {agent["name"] for agent in agents}))
-    return {**world, "agents": agents, "reminders": reminders}
+    agents = [{"created_at": "2025-09-01T00:00:00Z", **agent} for agent in world["agents"]]
+    terms = agent_keywords(" ".join([case["request"], *case["reformulations"]]))
+
+    def unrelated(agent):
+        return not terms & agent_keywords(f"{agent['name']} {agent['first_instruction']}")
+
+    recent = [
+        {"name": name, "first_instruction": purpose, "last_dispatch_at": "2026-01-01T00:00:00Z"}
+        for name, purpose in RECENT_WORK
+        if unrelated({"name": name, "first_instruction": purpose})
+    ][:max(0, size - len(agents))]
+    excluded = {agent["name"] for agent in agents + recent}
+    padding = [
+        {"created_at": "2025-12-01T00:00:00Z", **agent}
+        for agent in distractor_agents(size - len(agents) - len(recent), excluded, accept=unrelated)
+    ]
+    return {**world, "agents": [*agents, *padding, *recent]}
+
+
+def validate_search_setup(case, world):
+    """Check fixture evidence against the seeded fix directory before any model call."""
+    from server.agents.agent_ranking import keywords
+    from server.agents.interaction_agent.agent_directory import search_agents
+
+    def invalid(reason):
+        return ValueError(f"{case['case_id']} invalid search-rescue setup: {reason}")
+
+    payloads = [row["payload"].strip().casefold() for row in world["reminders"]]
+    if len(payloads) != len(set(payloads)):
+        raise invalid("duplicate reminder text")
+    queries = case["reformulations"]
+    if not 1 <= len(queries) <= 3 or any(not keywords(query) for query in queries):
+        raise invalid("provide 1–3 natural search reformulations")
+    target = target_for(case)
+    if target is None:
+        return []
+
+    agent = next(agent for agent in world["agents"] if agent["name"] == target)
+    reminders = [row["payload"] for row in world["reminders"] if row["owner"] == target]
+    overlap = keywords(case["request"]) & keywords(" ".join([target, agent["first_instruction"][:160], *reminders]))
+    if overlap:
+        raise invalid(f"request shares content words with {target!r}: {', '.join(sorted(overlap))}")
+
+    solving = []
+    for query in queries:
+        match = next((row for row in search_agents(query)["agents"] if row["name"] == target), None)
+        if match is None:
+            continue
+        if case["expected"]["action"] == "clarify" and (
+            match.get("matching_reminders") != 2
+            or {match.get("reminder"), match.get("other_reminder")} != set(reminders)
+        ):
+            continue
+        solving.append(query)
+    if not solving:
+        raise invalid(f"no reformulation returns the expected evidence for {target!r} on the first page")
+    return solving
 
 
 def roster_names(content):
