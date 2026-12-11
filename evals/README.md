@@ -130,6 +130,12 @@ applicable checks, the expected final reminder state, and zero unintended
 writes. The sandbox logs committed SQLite mutations, including later-reversed
 writes. A new-agent task has no retrieval target. Old artifacts without shown
 rosters, search pages or write logs report missing evidence as unknown.
+
+`python -m evals.executor_comparability` feeds archived scripted executor
+outputs into the current delivery grader. It passes 2/11 at `2909092` and
+11/11 at `6b1670c`. The executor change makes delivery scores from the older
+runs incomparable with newer runs. Compare delivery only between versions
+within the same run.
 Each regraded trial labels metrics as observed, reconstructed, or unavailable.
 Combined success is unavailable when any required metric is unavailable.
 Delivery producer is based on callback content available when the user reply
