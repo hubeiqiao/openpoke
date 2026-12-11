@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
+from .search_rescue import is_rescue, observed_pages, target_for
+
 EXECUTION_PROTOCOL = """
 Evaluation executor: delegate with instructions as a JSON object. Available operations:
 - {"operation":"update_reminder","reminder":"distinctive reminder text","status":"paused"}.
@@ -152,11 +154,43 @@ class ScriptedModel:
         self.case = case
         self.version = version
         self.calls = 0
+        self.rescue_found = False
 
     def begin(self, expected):
         self.expected = expected
         self.dispatched = False
         self.searched = False
+        self.search_index = 0
+        self.pages_requested = 0
+        self.last_search_id = None
+
+    def _rescue_step(self, messages):
+        target = target_for(self.case)
+        if self.version != "fix":
+            if target:
+                return self.reply(content="I couldn't locate the earlier work.")
+            return None
+        page = dict(observed_pages(messages)).get(self.last_search_id)
+        if target and page and any(agent["name"] == target for agent in page["agents"]):
+            self.rescue_found = self.searched = True
+            return None
+
+        plan = self.case["search_plan"]
+        cursor = page["cursor"] if page else None
+        if self.pages_requested and (not cursor or self.pages_requested >= plan[self.search_index]["max_pages"]):
+            self.search_index += 1
+            self.pages_requested = 0
+            cursor = None
+        if self.search_index == len(plan):
+            if target:
+                return self.reply(content="I couldn't locate the earlier work.")
+            return None
+        self.last_search_id = f"script-{self.calls}"
+        self.pages_requested += 1
+        arguments = {"query": plan[self.search_index]["query"]}
+        if cursor:
+            arguments["cursor"] = cursor
+        return self.reply(tool="search_agents", arguments=arguments)
 
     async def __call__(self, *, messages, **kwargs):
         self.calls += 1
@@ -165,15 +199,19 @@ class ScriptedModel:
             body = prompt.split("<new_agent_message>\n", 1)[1].rsplit("\n</new_agent_message>", 1)[0]
             answer = " ".join(line.partition(": ")[2] for line in body.splitlines() if ": " in line)
             return self.reply(content=answer)
-        if self.expected["action"] == "clarify":
-            return self.reply(content=self.case["clarification"]["question"])
         if self.dispatched:
             return self.reply(content="I'll follow up on that.")
+        if is_rescue(self.case) and not self.rescue_found:
+            step = self._rescue_step(messages)
+            if step is not None:
+                return step
+        if self.expected["action"] == "clarify":
+            return self.reply(content=self.case["clarification"]["question"])
 
         name, command = script_dispatch(self.case, self.expected)
         new = self.expected["action"] == "new_agent"
         roster = prompt.split("<active_agents>", 1)[1].split("</active_agents>", 1)[0]
-        if self.version == "fix" and not new and not self.searched and name not in roster:
+        if self.version == "fix" and not new and not self.searched and not self.rescue_found and name not in roster:
             self.searched = True
             return self.reply(tool="search_agents", arguments={"query": name})
         self.dispatched = True

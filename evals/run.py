@@ -42,13 +42,15 @@ def _offline(sha: str, experiments: bool):
         print(table, end="")
 
 
-def _select_cases(requested, cases):
-    by_id = {case["case_id"]: case for case in cases}
-    if requested == ["all"]:
-        return cases
-    ids = PILOT_CASES if requested == ["pilot"] else tuple(
-        case_id.strip() for value in requested for case_id in value.split(",")
-    )
+def _select_cases(requested, cases, rescue_cases=()):
+    by_id = {case["case_id"]: case for case in [*cases, *rescue_cases]}
+    groups = {
+        "all": [case["case_id"] for case in cases],
+        "pilot": PILOT_CASES,
+        "search_rescue": [case["case_id"] for case in rescue_cases],
+    }
+    selectors = [token.strip() for value in requested for token in value.split(",")]
+    ids = [case_id for key in selectors for case_id in groups.get(key, (key,))]
     if len(ids) != len(set(ids)):
         raise ValueError("Case IDs must be unique")
     try:
@@ -60,11 +62,13 @@ def _select_cases(requested, cases):
 def _live(args, sha: str, parser):
     from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
+    from .search_rescue import FIXTURES as RESCUE_FIXTURES
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    rescue_fixtures = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
     versions = tuple(version.strip() for version in args.versions.split(","))
     try:
-        cases = _select_cases(args.cases, fixtures["cases"])
+        cases = _select_cases(args.cases, fixtures["cases"], rescue_fixtures["cases"])
         sizes = tuple(int(value) for value in args.sizes.split(","))
     except ValueError as exc:
         parser.error(str(exc))
@@ -72,6 +76,8 @@ def _live(args, sha: str, parser):
         parser.error("Versions must be a unique list drawn from upstream,last8,fix")
     if len(sizes) != len(set(sizes)) or any(size < 2 or size > 2000 for size in sizes) or args.runs < 1:
         parser.error("Choose unique sizes between 2 and 2000 and a positive run count")
+    if any(case["task_type"] == "search_rescue" for case in cases) and min(sizes) < 10:
+        parser.error("Search-rescue layouts require at least 10 agents")
     rates = args.input_price_per_million, args.output_price_per_million
     if any(rate is not None for rate in rates) and not all(
         rate is not None and math.isfinite(rate) and rate >= 0 for rate in rates
@@ -112,6 +118,8 @@ def _live(args, sha: str, parser):
         rows = asyncio.run(run_matrix(cases, versions, sizes, args.runs, args.model, api_key=key, price=price))
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
     report.update(source_sha=sha, fixture_version=fixtures["version"])
+    if report["search_rescue"]["by_case"]:
+        report["search_rescue"]["fixture_version"] = rescue_fixtures["version"]
     suffix = "dry" if args.dry_run else "provider"
     _write(f"live-{suffix}-{sha}", result_json(report), live_markdown(report))
     print(live_overview(report), end="")
@@ -141,7 +149,7 @@ def main() -> None:
     offline.add_argument("--experiments", action="store_true")
     live = modes.add_parser("live")
     live.add_argument("--model", required=True)
-    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, or case IDs")
+    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, search_rescue, or case IDs")
     live.add_argument("--versions", default="upstream,last8,fix")
     live.add_argument("--sizes", default="2,10,100,500")
     live.add_argument("--runs", type=int, default=1)

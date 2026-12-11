@@ -120,3 +120,24 @@ and uses the observed output tokens per call. For unmeasured sizes it
 interpolates over log roster size and clamps outside 10–500. This is a budget
 projection based on first-pilot behavior. Provider-reported cost and cost
 computed from returned tokens at the CLI prices are separate fields.
+
+## Search-rescue cohort
+
+`--cases all` still selects the 44 original cases. Add `search_rescue` to select
+the eight new cases as well, or pass `--cases search_rescue` on its own. The
+rescue layouts need at least ten agents. They place the target outside the
+first roster and check the names in the actual prompt before sending it to
+any transport. The create case has no existing target.
+
+The fix and last8 retain their normal roster rendering. A full upstream
+roster would always contain the target, so the upstream rescue control
+withholds that row from the prompt while preserving the persisted directory.
+Both legacy controls lack the search tool. Interpret their scores as
+held-out controls. The original 44-case comparison uses unmodified upstream
+roster rendering.
+
+Rescue scores have their own table covering search calls, target inclusion
+in delivered search results, the expected reuse or clarify/create action,
+unnecessary creations, and SQLite state. Scripted searches follow real
+cursors and dispatch only after the target appears in a tool reply. The dry
+run tests the harness and search plumbing.

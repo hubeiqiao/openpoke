@@ -14,6 +14,10 @@ from .experiments import target_name
 from .offline import padded_world
 from .sandbox import load_version, seed_world, snapshot
 from .scenario import EXECUTION_PROTOCOL, ScriptedExecutor, ScriptedModel, grade
+from .search_rescue import (
+    assert_target_hidden, grade_rescue, hold_out_upstream, is_rescue, observed_pages,
+    rescue_scores, rescue_table, rescue_world, roster_names, target_for,
+)
 
 VERSIONS = ("upstream", "last8", "fix")
 
@@ -34,12 +38,26 @@ def _size(value) -> int:
 class MeteredClient:
     """Capture actual request size and returned usage without logging prompt or key."""
 
-    def __init__(self, transport, price: Price | None = None):
+    def __init__(self, transport, price: Price | None = None, *, rescue_case=None, version=None):
         self.transport = transport
         self.price = price
         self.calls: list[dict] = []
+        self.rescue_case = rescue_case
+        self.version = version
+        self.initial_roster = None
+        self.search_pages = {}
+        self.setup_error = None
 
     async def __call__(self, *, messages, system, tools, **kwargs):
+        if self.rescue_case:
+            if self.initial_roster is None:
+                self.initial_roster = roster_names(messages[0]["content"])
+                try:
+                    assert_target_hidden(self.rescue_case, self.version, self.initial_roster)
+                except ValueError as exc:
+                    self.setup_error = exc
+                    raise
+            self.search_pages.update(observed_pages(messages))
         system = f"{system or ''}\n\n{EXECUTION_PROTOCOL}"
         call = {
             "prompt_bytes": _size({"messages": [{"role": "system", "content": system}, *messages], "tools": tools}),
@@ -135,16 +153,19 @@ async def run_case(
     price: Price | None = None,
 ):
     """Grade initial and follow-up turns against isolated SQLite and fake mail."""
-    anchor = target_name(case)
-    if not anchor:
-        anchor = case.get("clarification", {}).get("expected", {}).get("required_agent")
-    world = padded_world(case["world"], size, anchor or case["world"]["agents"][0]["name"], position)
+    rescue = is_rescue(case)
+    if rescue:
+        position = "first"
+        world = rescue_world(case, size)
+    else:
+        anchor = target_name(case) or case.get("clarification", {}).get("expected", {}).get("required_agent")
+        world = padded_world(case["world"], size, anchor or case["world"]["agents"][0]["name"], position)
     await lab.manager.shutdown()
     seed_world(lab, world, case.get("previous_user_message", ""))
     original_names = {entry["name"] for entry in world["agents"]}
     executor = ScriptedExecutor(lab, case)
     fake_model = ScriptedModel(case, lab.version) if dry_run else None
-    meter = MeteredClient(fake_model or lab.client, price)
+    meter = MeteredClient(fake_model or lab.client, price, rescue_case=case if rescue else None, version=lab.version)
     legacy = None if lab.is_fix else LegacyEvents(lab)
     callbacks = deque()
     combined_events = []
@@ -167,6 +188,10 @@ async def run_case(
             fake_model.begin(expected)
         runtime = lab.runtime.InteractionAgentRuntime()
         initial = await runtime.execute(request)
+        if meter.setup_error is not None:
+            raise meter.setup_error
+        if rescue and meter.initial_roster is None:
+            raise ValueError(f"{case['case_id']} ({lab.version}) did not render an initial roster")
         results = [initial]
         await _drain_tasks(previous_tasks)
         initial_messages = visible_messages()[first_message:]
@@ -213,6 +238,7 @@ async def run_case(
         )
 
     with (
+        hold_out_upstream(lab, target_for(case)) if rescue else nullcontext(),
         patch.object(lab.runtime, "request_chat_completion", meter),
         patch.object(lab.batch, "ExecutionAgentRuntime", executor.bind),
         patch.object(lab.manager, "_dispatch_to_interaction_agent", collect),
@@ -231,7 +257,7 @@ async def run_case(
     for event in combined_events:
         request_id = event["request_id"]
         event["request_id"] = ids.setdefault(request_id, len(ids) + 1)
-    return {
+    row = {
         "case_id": case["case_id"], "task_type": case["task_type"], "evidence_kind": case["evidence_kind"],
         "version": lab.version, "size": size, "run": run, "position": position,
         "initial": initial, "follow_up": follow_up,
@@ -241,6 +267,14 @@ async def run_case(
         "events": combined_events, "searches": searches, "calls": meter.calls,
         "audit": audit, "final_user_visible_messages": visible_messages(),
     }
+    if rescue:
+        pages = list(meter.search_pages.values())
+        row["search_rescue"] = grade_rescue(case, row, pages)
+        row["search_rescue"].update(
+            initial_roster=meter.initial_roster, pages=pages,
+            upstream_target_withheld=lab.version == "upstream" and target_for(case) is not None,
+        )
+    return row
 
 
 async def run_matrix(cases, versions, sizes, runs, model, *, api_key=None, price=None):
@@ -285,11 +319,13 @@ def _disposition(base, fix):
 
 
 def summarize(rows, versions, model, budget, *, dry_run):
+    standard = [row for row in rows if not is_rescue(row)]
+    rescues = [row for row in rows if is_rescue(row)]
     grouped = defaultdict(list)
-    for row in rows:
+    for row in standard:
         grouped[row["case_id"], row["size"], row["version"]].append(row)
     summaries = []
-    for case_id, size in dict.fromkeys((row["case_id"], row["size"]) for row in rows):
+    for case_id, size in dict.fromkeys((row["case_id"], row["size"]) for row in standard):
         metrics = {}
         for version in versions:
             trials = grouped[case_id, size, version]
@@ -312,6 +348,7 @@ def summarize(rows, versions, model, budget, *, dry_run):
     return {
         "model": model, "dry_run": dry_run, "versions": versions, "estimate": budget,
         "actual_usage": actual_usage, "cases": summaries, "trials": rows,
+        "search_rescue": {"by_version": rescue_scores(rescues), "by_case": rescue_scores(rescues, by_case=True)},
     }
 
 
@@ -342,7 +379,9 @@ def live_overview(report):
             amount = f"${datum['total']:.4f}" if datum["total"] is not None else "unavailable"
             lines.append(f"{description} · {amount} across {datum['calls_reported']} calls")
     for version in report["versions"]:
-        trials = [row for row in rows if row["version"] == version]
+        trials = [row for row in rows if row["version"] == version and not is_rescue(row)]
+        if not trials:
+            continue
         routing = sum(row["routing"] for row in trials)
         outcome = sum(row["outcome"] for row in trials)
         clarified = sum(row["follow_up"] is not None for row in trials)
@@ -355,6 +394,9 @@ def live_overview(report):
         lines.append(f"Case/size pairs, {metric} · " + " · ".join(
             f"{changes.count(label)} {label}" for label in ("improved", "regressed", "unchanged")
         ))
+    rescue = report["search_rescue"]["by_version"]
+    if rescue:
+        lines.extend(["", "Search-rescue trials", "", *rescue_table(rescue)])
     return "\n".join(lines) + "\n"
 
 
@@ -381,4 +423,13 @@ def live_markdown(report):
             cells.append(" / ".join(f"{metrics[key]['hits']}/{metrics[key]['runs']}" for key in ("routing", "outcome")))
         cells.extend([row["change"]["routing"], row["change"]["outcome"]])
         lines.append("| " + " | ".join(cells) + " |")
+    rescue = report["search_rescue"]["by_case"]
+    if rescue:
+        lines.extend([
+            "", "## Search rescue", "",
+            "These trials are separate from the original case totals. The upstream rescue control "
+            "withholds the named target from the rendered roster. Its persisted roster remains complete. "
+            "The legacy controls have no search tool. The create case has no target to find.", "",
+            *rescue_table(rescue, by_case=True),
+        ])
     return "\n".join(lines) + "\n"

@@ -133,7 +133,7 @@ def _load(version: str, root: Path, is_fix: bool):
         agent._render_active_agents = render_last_eight
 
     return SimpleNamespace(
-        version=version, is_fix=is_fix, runtime=runtime, batch=batch_manager,
+        version=version, is_fix=is_fix, runtime=runtime, batch=batch_manager, prompt_agent=agent,
         manager=tools._EXECUTION_BATCH_MANAGER, roster=roster, logs=get_execution_agent_logs(),
         conversation=get_conversation_log(), triggers=get_trigger_service(), data=root / "data",
         client=runtime.request_chat_completion,
