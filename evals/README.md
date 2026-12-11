@@ -207,6 +207,12 @@ reminders. Paraphrases can require confirmation even after retrieval finds the
 right owner. A callback without a linked user turn also requires confirmation.
 The ordinary fix and reformulation variants provide comparisons with the guard disabled.
 
+The overlap guard rejects correct paraphrased reminders in the rescue fixtures
+and can accept literal decoys. Both the guard and query reformulation are off
+by default in production. Run `python -m evals.guard_audit --check` to probe
+the real write tool offline. The check exits nonzero on a blocked correct
+target or an accepted wrong reminder.
+
 ## Trial checkpoints and workers
 
 Live and dry runs append each finished trial to a JSONL journal and print a
