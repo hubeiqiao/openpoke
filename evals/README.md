@@ -51,7 +51,7 @@ openpoke_python=python
 "$openpoke_python" -m evals.run offline --experiments
 "$openpoke_python" -m evals.run live --model anthropic/claude-haiku-5.5 \
   --cases pilot --versions upstream,last8,fix --sizes 10,500 --runs 1 --dry-run \
-  --input-price-per-million 1 --output-price-per-million 5
+  --input-price-per-million 0.1 --output-price-per-million 0.5
 ```
 
 The offline experiment report shows recall at K=4, 8 and 16 by experiment level,
@@ -82,9 +82,8 @@ uses 10 cases, three versions, sizes 10 and 500, and one run. For the full
 estimate, use `--cases all --sizes 2,10,100,500 --runs 3`. Estimates count
 serialized UTF-8 bytes across every scripted model call, including repeated
 history and tool schemas, at four bytes per token. Prices passed to the CLI
-are unverified USD per million tokens. The commands above use $1 input and $5
-output for `anthropic/claude-haiku-5.5`. Use $3 input and $15 output for
-`anthropic/claude-sonnet-5.5` to reproduce the second estimate.
+are USD per million tokens. The commands above use OpenRouter's listed price for
+`anthropic/claude-haiku-5.5` on 2026-12-11: $0.10 input and $0.50 output.
 
 ## Saved Haiku pilot and calibrated estimates
 

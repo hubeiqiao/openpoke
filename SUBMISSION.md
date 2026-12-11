@@ -1,7 +1,13 @@
 # Execution agent overload in OpenPoke
 
-The fix is on branch `codex/overload-v5`, built on upstream `5b5f635`. Read this file first. The reasoning is in
-[DESIGN.md](DESIGN.md), and the evaluator is described in [evals/README.md](evals/README.md).
+Upstream OpenPoke sends every execution agent ever created, by name only, on every user turn and callback. The
+prompt grows without limit, and the model lacks the evidence to pick the right agent. This branch
+(`codex/overload-v5`, on upstream `5b5f635`) shows at most 8 ranked agents in at most 2 KB, each with its purpose
+and any matching reminder. It splits reuse, search and create into separate tools and enforces reminder ownership
+in the runtime. Across 1,584 live trials on Haiku 5.5, the share of first dispatches to the right agent rose from
+42% to 94%, and the roster stayed at about 1 KB at 500 agents.
+
+The reasoning is in [DESIGN.md](DESIGN.md), and the evaluator is described in [evals/README.md](evals/README.md).
 
 ## The problem
 
@@ -21,14 +27,13 @@ This causes two failures:
 1. **Cost grows without limit.** With realistic agent names the roster takes 116 B at 2 agents, 26 KB at 500 and
    106 KB at 2,000. It is sent on every turn and every callback
    ([offline-5b5f635.md](evals/results/offline-5b5f635.md)).
-2. **A name alone says too little.** The model can't see which agent owns the sump-pump reminder, or that two
-   agents each hold a dentist reminder. It then creates a duplicate agent, which can't see the reminder, or it
+2. **A name alone says too little.** The model can't tell which agent owns a sump-pump reminder, or notice that
+   two agents each hold a dentist reminder. It creates a duplicate agent, which can't reach the reminder, or it
    changes the wrong reminder without asking.
 
-The code paths are `server/agents/interaction_agent/agent.py:20-58`, which renders the roster, and
-`runtime.py:65-118,144-184`, which sends it on both the user path and the callback path. In
-`interaction_agent/tools.py:112-149`, an unknown name silently creates an agent. The tests in commit `ead1c49`
-reproduce each of these on the unmodified code.
+In `server/agents/interaction_agent/`, `agent.py:20-58` renders the roster, `runtime.py:65-118,144-184` sends it
+on both user turns and callbacks, and `tools.py:112-149` silently creates an agent for an unknown name. Commit
+`ead1c49` reproduces each failure on the unmodified code.
 
 ## The fix
 
@@ -50,13 +55,11 @@ flowchart LR
 - **Three explicit tools.** `send_message_to_agent` only reuses an existing agent; an unknown name returns
   close matches instead of creating one. `search_agents` reaches every agent that isn't shown.
   `create_agent` is the only way to start new work.
-- **Owner enforcement.** An execution agent could change another agent's reminder by passing an extra
-  `agent_name` argument; the runtime now rejects arguments outside the tool's schema (test T21). On the old
-  code, this call paused the other agent's reminder in SQLite.
-- **Honest accounting.** A dispatch is recorded as attempted, submitted and then completed, so a rejected
-  dispatch no longer counts. Callbacks carry their senders as data, not as text.
-
-Commit `2b06943` (with follow-up `effbcf2`) fixes one more problem found on the way, described below.
+- **Owner enforcement.** An execution agent could pause another agent's reminder in SQLite by passing an extra
+  `agent_name` argument. The runtime now rejects any argument outside the tool's schema.
+- **Dispatch accounting.** Each dispatch is recorded as attempted, submitted and then completed, so a rejected
+  call no longer counts as work sent. Callbacks carry their senders as structured data instead of text that has
+  to be parsed.
 
 ## How it was tested
 
@@ -64,10 +67,11 @@ Commit `2b06943` (with follow-up `effbcf2`) fixes one more problem found on the 
 `# UPSTREAM BUG` assert the old behaviour in commit 1, and later commits flip them.
 
 **Offline evaluator, which uses no model.** It answers one question: is the agent the user means among the ones
-shown? There are 44 hand-written cases in four types: required reuse, preferred reuse, new task and ambiguous.
-Many are deliberately hard: requests that share no words with the agent, look-alike agents for the same person,
-and agents that can be found only through their reminder. Results at 500 agents, K = 8
-([offline-experiments-23a2f51.md](evals/results/offline-experiments-23a2f51.md)):
+shown? There are 44 hand-written cases in four types: reminders (required reuse), old email threads (preferred
+reuse), new tasks, and ambiguous requests. Many are deliberately hard: requests that share no words with the
+agent, look-alike agents for the same person, and agents that can be found only through their reminder. The 22
+cases with a known target agent are each placed first and last among 500 agents, which gives 44 checks with an
+8-agent cap ([offline-experiments-23a2f51.md](evals/results/offline-experiments-23a2f51.md)):
 
 | Version | Right agent shown | Roster size |
 |---|---:|---:|
@@ -81,7 +85,7 @@ Execution agents are scripted stubs, the reminders are real SQLite and the mailb
 covered 44 cases × 3 versions × 4 roster sizes × 3 runs, 1,584 trials in all
 ([live-provider-5c3b83f.md](evals/results/live-provider-5c3b83f.md)).
 
-Was the first dispatch the right one, or was asking the right move:
+First dispatch correct, or asked when the request was ambiguous:
 
 | Agents | Upstream | Last 8 | Fix |
 |---:|---:|---:|---:|
@@ -91,13 +95,13 @@ Was the first dispatch the right one, or was asking the right move:
 | 500 | 54/132 | 50/132 | 132/132 |
 | **All** | **220/528 (42%)** | **226/528 (43%)** | **498/528 (94%)** |
 
-By case type, fix against upstream:
+By case type:
 
 | Case type | Upstream | Fix |
 |---|---:|---:|
-| Reminders | 51/132 | 132/132 |
-| Ambiguous, where it should ask | 3/132 | 127/132 |
-| Old email threads | 84/132 | 132/132 |
+| Reminders (required reuse) | 51/132 | 132/132 |
+| Ambiguous (should ask) | 3/132 | 127/132 |
+| Old email threads (preferred reuse) | 84/132 | 132/132 |
 | New tasks | 82/132 | 107/132 |
 
 ### What the results do and don't show
@@ -105,44 +109,46 @@ By case type, fix against upstream:
 - **At these sizes, upstream's failure is not list length.** Haiku scores about the same with 2 agents as with
   500. Upstream fails because names carry no evidence. The fix wins by showing the right evidence, and its
   bounded size is what keeps the cost flat as agents accumulate.
-- **The fix still misses 30 of 528.** In 25, a new task was reused by an old agent with a similar topic. In
-  5, one ambiguous pickup reminder was acted on without asking. Showing purposes makes look-alike agents more
-  tempting; DESIGN.md covers the next steps.
-- **Outcome scores are limited by the stubs.** For new tasks, the stub returns a one-line summary rather than a
-  draft, and Haiku sensibly asks for the full text, which is graded as a failure. A rerun of the 13 affected
-  cases with better stubs ([live-provider-cae7e88.md](evals/results/live-provider-cae7e88.md)) gave reminders
-  8/8 for the fix against 4/8 for upstream. On new tasks the fix was only slightly ahead, 36/44 against 31/44
-  over one run, which is not conclusive.
+- **The fix still misses 30 of 528.** In 25, the model reused an existing agent with a similar topic instead of
+  creating a new one. In 5, it acted on an ambiguous pickup reminder without asking. Showing purposes makes
+  look-alike agents more tempting; [DESIGN.md](DESIGN.md) covers the next steps.
+- **Task-completion scores are limited by the stubs.** Beyond picking the agent, each trial also grades whether
+  the task was done (166/528 upstream, 174/528 last 8, 380/528 fix). Two stub flaws depressed these scores. A
+  stub agent that owned one reminder ignored requests sharing no words with it, and the new-task stub returned a
+  one-line summary, so Haiku sensibly asked for the full draft. I fixed the first and reran the 13 affected
+  cases once at each of the 4 roster sizes ([live-provider-cae7e88.md](evals/results/live-provider-cae7e88.md)).
+  The right agent was chosen in 8/8 reminder trials for the fix against 4/8 for upstream, and in 36/44
+  new-task trials against 31/44, which is too close over one run to be conclusive.
 - **Only one model was tested, with fixtures I wrote myself.** These results are evidence for this design,
   not a benchmark.
 
 ### How the evaluator itself was checked
 
-I read the traces by hand after each pilot and fixed three grading bugs before the full run. Two of them
-favoured the fix:
+I read the traces by hand after each pilot and fixed three grading bugs before the full run. One of them
+favoured my own fix:
 
 1. The first-dispatch grader counted a correct choice followed by a retry as wrong (`f277dac`).
 2. The stub executor changed a reminder only if every word of the request appeared in it. The fix shows the
-   reminder text, so it could copy that text exactly and upstream could not. This favoured the fix
+   reminder text, so its model could copy that text exactly and upstream's could not. This favoured the fix
    (`6b8504f`).
-3. Thread answers had to match an exact sentence, so correct answers worded differently failed. This also
-   favoured whichever version happened to phrase things the expected way (`5c3b83f`).
+3. Thread answers had to match an exact sentence, so correct answers worded differently failed (`5c3b83f`).
 
 Every saved pilot record is committed, including the ones graded with the biased rules.
 
 ### Cost
 
-Live evaluation cost $13.80, computed from the returned token counts at OpenRouter's listed Haiku 5.5 price of
-$0.10/M input and $0.50/M output. OpenRouter reported $0 per call because usage accounting was not requested.
-The estimates were low: the first by 3.25×, and the full run's calibrated estimate of $8.25 came in at $11.23.
+All live runs together cost $13.80: three pilots, the full run ($11.23) and the 13-case rerun. Costs are
+computed from returned token counts at OpenRouter's listed Haiku 5.5 price of $0.10/M input and $0.50/M output.
+OpenRouter reported $0 per call because usage accounting was not requested. The estimates were low: the first
+pilot's by 3.25×, and the full run's calibrated estimate of $8.25 against $11.23 actual.
 
-## A second problem, fixed
+## A second bug fixed: tool errors reported as success
 
-**A tool error is recorded as success** (`2b06943`, `effbcf2`). Trigger tools return errors as values, for
-example `{"error": "Trigger 4 not found"}`, but `execution_agent/runtime.py` treated any value as success. The
-interaction agent therefore received `[SUCCESS]`. Now an unresolved error reaches the callback as `[FAILED]`,
-with the agent's own reply kept next to it. Only a successful retry of the same call clears it. Tests T17 and
-T18 cover this.
+Trigger tools return errors as values, for example `{"error": "Trigger 4 not found"}`, but
+`server/agents/execution_agent/runtime.py` treated any return value as success, so the interaction agent
+received `[SUCCESS]` (`2b06943`, `effbcf2`). An unresolved error now reaches the callback as `[FAILED]`, with the
+agent's own reply next to it. Only a successful retry of the same call clears the error. Regression tests cover
+both the journal and the callback.
 
 ## Other problems, flagged
 
