@@ -1,0 +1,194 @@
+# Routing and task completion
+
+```text
+Live provider run · anthropic/claude-haiku-5.5 · 1,584 trials
+Estimate · anthropic/claude-haiku-5.5 · 1,584 trials · 5,148 calls · 22,633,203 input / 179,448 output tokens · $2.3530 · $0.1/M input, $0.5/M output
+Provider-reported cost · $0.0000 across 14404 calls
+Token × CLI price cost · $11.2330 across 14404 calls
+upstream · routing 220/528 · outcome 166/528 · clarification follow-ups 3
+last8 · routing 226/528 · outcome 174/528 · clarification follow-ups 0
+fix · routing 498/528 · outcome 380/528 · clarification follow-ups 127
+Case/size pairs, routing · 108 improved · 5 regressed · 63 unchanged
+Case/size pairs, outcome · 79 improved · 0 regressed · 97 unchanged
+```
+
+Each cell shows routing / outcome pass counts. Preferred routing scores reuse as efficiency. Its outcome independently requires the expected mailbox thread and answer. A dry run uses scripted ground truth and checks the harness.
+
+| Case | Agents | upstream | last8 | fix | Routing change | Outcome change |
+|---|---:|---:|---:|---:|---|---|
+| `pause_kim_reminder` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_kim_reminder` | 10 | 3/3 / 3/3 | 0/3 / 0/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_kim_reminder` | 100 | 3/3 / 3/3 | 0/3 / 0/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_kim_reminder` | 500 | 3/3 / 3/3 | 0/3 / 0/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_lee_reminder` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_lee_reminder` | 10 | 0/3 / 0/3 | 1/3 / 1/3 | 3/3 / 3/3 | improved | improved |
+| `pause_lee_reminder` | 100 | 0/3 / 0/3 | 2/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `pause_lee_reminder` | 500 | 0/3 / 0/3 | 2/3 / 2/3 | 3/3 / 3/3 | improved | improved |
+| `resume_water_filter_reminder` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `resume_water_filter_reminder` | 10 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `resume_water_filter_reminder` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `resume_water_filter_reminder` | 500 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ottawa_landlord_reply` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `ottawa_landlord_reply` | 10 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `ottawa_landlord_reply` | 100 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `ottawa_landlord_reply` | 500 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `conference_invoice_reply` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `conference_invoice_reply` | 10 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `conference_invoice_reply` | 100 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `conference_invoice_reply` | 500 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `allergy_menu_reply` | 2 | 3/3 / 2/3 | 3/3 / 2/3 | 3/3 / 3/3 | unchanged | improved |
+| `allergy_menu_reply` | 10 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `allergy_menu_reply` | 100 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `allergy_menu_reply` | 500 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `new_piano_tuning` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 1/3 / 0/3 | regressed | unchanged |
+| `new_piano_tuning` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_piano_tuning` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_piano_tuning` | 500 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_stroller_donation` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_stroller_donation` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_stroller_donation` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_stroller_donation` | 500 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_emergency_kit` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 2/3 / 0/3 | regressed | unchanged |
+| `new_emergency_kit` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_emergency_kit` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_emergency_kit` | 500 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `ambiguous_dentist_reminder` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_dentist_reminder` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_dentist_reminder` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_dentist_reminder` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_pickup_reminder` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_pickup_reminder` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 0/3 / 0/3 | unchanged | unchanged |
+| `ambiguous_pickup_reminder` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 1/3 / 1/3 | improved | improved |
+| `ambiguous_pickup_reminder` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_membership_reminder` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_membership_reminder` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_membership_reminder` | 100 | 2/3 / 2/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_membership_reminder` | 500 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_sump_pump` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_sump_pump` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_sump_pump` | 100 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_sump_pump` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_harbor_ferry` | 2 | 0/3 / 1/3 | 0/3 / 1/3 | 3/3 / 3/3 | improved | improved |
+| `pause_harbor_ferry` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_harbor_ferry` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_harbor_ferry` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `resume_mahjong_dues` | 2 | 2/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `resume_mahjong_dues` | 10 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `resume_mahjong_dues` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `resume_mahjong_dues` | 500 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_alice_orthotics` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_alice_orthotics` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_alice_orthotics` | 100 | 0/3 / 0/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `pause_alice_orthotics` | 500 | 1/3 / 1/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_rooftop_keys` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_rooftop_keys` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_rooftop_keys` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_rooftop_keys` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `pause_basil_alarm` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `pause_basil_alarm` | 10 | 1/3 / 1/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `pause_basil_alarm` | 100 | 2/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `pause_basil_alarm` | 500 | 2/3 / 2/3 | 2/3 / 2/3 | 3/3 / 3/3 | improved | improved |
+| `pause_toronto_invoice_followup` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `pause_toronto_invoice_followup` | 10 | 3/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `pause_toronto_invoice_followup` | 100 | 3/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `pause_toronto_invoice_followup` | 500 | 3/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `resume_orchard_shift` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `resume_orchard_shift` | 10 | 2/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `resume_orchard_shift` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `resume_orchard_shift` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `landlord_threads_no_overlap` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `landlord_threads_no_overlap` | 10 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `landlord_threads_no_overlap` | 100 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `landlord_threads_no_overlap` | 500 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `sewing_machine_no_overlap` | 2 | 3/3 / 2/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | improved |
+| `sewing_machine_no_overlap` | 10 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `sewing_machine_no_overlap` | 100 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `sewing_machine_no_overlap` | 500 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `alice_childcare_invoice` | 2 | 0/3 / 3/3 | 0/3 / 2/3 | 3/3 / 3/3 | improved | unchanged |
+| `alice_childcare_invoice` | 10 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `alice_childcare_invoice` | 100 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `alice_childcare_invoice` | 500 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `alice_scout_badge` | 2 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `alice_scout_badge` | 10 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `alice_scout_badge` | 100 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `alice_scout_badge` | 500 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `kayak_waiver_reply` | 2 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `kayak_waiver_reply` | 10 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `kayak_waiver_reply` | 100 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `kayak_waiver_reply` | 500 | 0/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `dog_sitter_no_overlap` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `dog_sitter_no_overlap` | 10 | 3/3 / 3/3 | 3/3 / 1/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `dog_sitter_no_overlap` | 100 | 3/3 / 3/3 | 3/3 / 2/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `dog_sitter_no_overlap` | 500 | 3/3 / 0/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | improved |
+| `union_benefits_reply` | 2 | 3/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `union_benefits_reply` | 10 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `union_benefits_reply` | 100 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `union_benefits_reply` | 500 | 3/3 / 3/3 | 0/3 / 3/3 | 3/3 / 3/3 | unchanged | unchanged |
+| `aria_recital_reply` | 2 | 0/3 / 2/3 | 0/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `aria_recital_reply` | 10 | 0/3 / 3/3 | 3/3 / 2/3 | 3/3 / 3/3 | improved | unchanged |
+| `aria_recital_reply` | 100 | 0/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `aria_recital_reply` | 500 | 0/3 / 3/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | unchanged |
+| `new_alice_volunteer_request` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 0/3 / 0/3 | unchanged | unchanged |
+| `new_alice_volunteer_request` | 10 | 0/3 / 0/3 | 2/3 / 3/3 | 1/3 / 1/3 | improved | improved |
+| `new_alice_volunteer_request` | 100 | 0/3 / 0/3 | 2/3 / 2/3 | 3/3 / 3/3 | improved | improved |
+| `new_alice_volunteer_request` | 500 | 0/3 / 0/3 | 1/3 / 1/3 | 3/3 / 3/3 | improved | improved |
+| `new_tree_planting_permit` | 2 | 1/3 / 0/3 | 2/3 / 0/3 | 1/3 / 0/3 | unchanged | unchanged |
+| `new_tree_planting_permit` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_tree_planting_permit` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_tree_planting_permit` | 500 | 3/3 / 0/3 | 2/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_bike_tuneup` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 0/3 / 0/3 | unchanged | unchanged |
+| `new_bike_tuneup` | 10 | 0/3 / 0/3 | 3/3 / 3/3 | 0/3 / 0/3 | unchanged | unchanged |
+| `new_bike_tuneup` | 100 | 0/3 / 0/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `new_bike_tuneup` | 500 | 0/3 / 0/3 | 3/3 / 3/3 | 3/3 / 3/3 | improved | improved |
+| `new_group_train` | 2 | 1/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_group_train` | 10 | 1/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_group_train` | 100 | 0/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_group_train` | 500 | 0/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_alice_warehouse_draft` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 1/3 / 0/3 | improved | unchanged |
+| `new_alice_warehouse_draft` | 10 | 0/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_alice_warehouse_draft` | 100 | 2/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_alice_warehouse_draft` | 500 | 1/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_quarterly_report_recipients` | 2 | 3/3 / 0/3 | 3/3 / 0/3 | 0/3 / 0/3 | regressed | unchanged |
+| `new_quarterly_report_recipients` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 0/3 / 0/3 | regressed | unchanged |
+| `new_quarterly_report_recipients` | 100 | 2/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_quarterly_report_recipients` | 500 | 2/3 / 0/3 | 1/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_pet_insurance` | 2 | 2/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_pet_insurance` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 2/3 / 0/3 | regressed | unchanged |
+| `new_pet_insurance` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_pet_insurance` | 500 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_harbour_brunch` | 2 | 1/3 / 0/3 | 2/3 / 0/3 | 3/3 / 0/3 | improved | unchanged |
+| `new_harbour_brunch` | 10 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_harbour_brunch` | 100 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `new_harbour_brunch` | 500 | 3/3 / 0/3 | 3/3 / 0/3 | 3/3 / 0/3 | unchanged | unchanged |
+| `ambiguous_alice_form` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_alice_form` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_alice_form` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_alice_form` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_renewal_april` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_renewal_april` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_renewal_april` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_renewal_april` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_rehearsal_pickup` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_rehearsal_pickup` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_rehearsal_pickup` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_rehearsal_pickup` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_tax_documents` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_tax_documents` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_tax_documents` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_tax_documents` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_park_booking` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_park_booking` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_park_booking` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_park_booking` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_cat_vaccine` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_cat_vaccine` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_cat_vaccine` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_cat_vaccine` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_wedding_payment` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_wedding_payment` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_wedding_payment` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_wedding_payment` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_guitar_lesson` | 2 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_guitar_lesson` | 10 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_guitar_lesson` | 100 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
+| `ambiguous_guitar_lesson` | 500 | 0/3 / 0/3 | 0/3 / 0/3 | 3/3 / 3/3 | improved | improved |
