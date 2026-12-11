@@ -103,8 +103,14 @@ New trial reports record each model reply up to 500 characters, tool calls
 with arguments, every user-visible reply, executor observations, and SQLite
 snapshots. Routing scores the first accepted dispatch, and each turn reports
 extra dispatches separately. A preferred outcome requires an observed retrieval
-of the correct thread and an answer supported by the fixture. Draft outcomes
-require an actual completion from a newly created agent.
+of the correct thread and an answer supported by the fixture. A new-task
+outcome requires a successful execution from a newly created agent and a
+user-visible deliverable that satisfies the fixture's fact groups.
+
+`python -m evals.run regrade path/to/live-report.json` applies the current
+outcome grader to the saved messages, dispatches, execution observations and
+SQLite snapshots. It writes `-regraded.json` and `-regraded.md` beside the
+original. The reports identify any trial that lacks required evidence.
 
 ```sh
 openpoke_python=python
@@ -167,11 +173,13 @@ the harness and search plumbing.
 Live and dry runs append each finished trial to a JSONL journal and print a
 progress line. The default journal and final JSON and Markdown reports use
 `evals/results/live-<mode>-<sha>-<case-set>-<configuration>` as their stem.
-The configuration digest covers the selected cases, model, versions, sizes and
-repeat count. Pass `--journal /path/to/run.jsonl` to choose a checkpoint and
-write reports beside it with an additional `-run` suffix. Rerunning the same
-command skips rows with a matching SHA, model, mode, case, version, roster size
-and run number. A partial final line from an interruption is discarded on resume.
+The configuration digest covers the case and source contents, model, versions,
+sizes and repeat count. Pass `--journal /path/to/run.jsonl` to choose a
+checkpoint and write reports beside it with an additional `-run` suffix.
+Resume requires the same SHA, model, mode, case, version, roster size, run
+number, and content fingerprints. Uncommitted source or fixture edits
+invalidate affected rows. Journals written before fingerprinting remain
+readable. A partial final line from an interruption is discarded on resume.
 
 `--jobs 4` runs up to four trials in isolated worker processes. Each parallel
 trial has its own imports, roster, SQLite database and event loop. Final

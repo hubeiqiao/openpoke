@@ -63,9 +63,11 @@ def _select_cases(requested, cases, rescue_cases=()):
 
 
 def _live_run_label(requested, cases, model, versions, sizes, runs):
+    from .trials import case_fingerprint, source_fingerprint
+
     selectors = _case_selectors(requested)
     case_set = "-".join(selectors) if set(selectors) <= {"all", "pilot", "search_rescue"} else "custom"
-    identity = ([case["case_id"] for case in cases], model, versions, sizes, runs)
+    identity = ([case_fingerprint(case) for case in cases], source_fingerprint(), model, versions, sizes, runs)
     digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()[:12]
     return f"{case_set}-{digest}"
 
@@ -169,6 +171,25 @@ def _audit(args, parser):
     print(table.split("## Trial-level decisions", 1)[0], end="")
 
 
+def _regrade(source):
+    from .regrade import regrade_markdown, regrade_report
+    from .search_rescue import FIXTURES as RESCUE_FIXTURES
+
+    saved = json.loads(source.read_text(encoding="utf-8"))
+    cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
+    rescue = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
+    if saved.get("search_rescue", {}).get("fixture_version") == rescue["version"]:
+        cases.extend(rescue["cases"])
+    report = regrade_report(saved, cases, source.name)
+    table = regrade_markdown(report)
+    # Compact each decision so large traces produce small regrades.
+    header = result_json({key: value for key, value in report.items() if key != "trials"}).rstrip()
+    rows = ",\n".join("    " + json.dumps(row, separators=(",", ":")) for row in report["trials"])
+    data = f'{header[:-1].rstrip()},\n  "trials": [\n{rows}\n  ]\n}}\n'
+    _write(f"{source.stem}-regraded", data, table, results=source.resolve().parent)
+    print(table, end="")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
@@ -192,8 +213,13 @@ def main() -> None:
     audit.add_argument("pilot", type=Path)
     audit.add_argument("--input-price-per-million", type=float, required=True)
     audit.add_argument("--output-price-per-million", type=float, required=True)
+    regrade = modes.add_parser("regrade", help="Regrade a saved live report without running a model")
+    regrade.add_argument("report", type=Path)
     args = parser.parse_args()
 
+    if args.mode == "regrade":
+        _regrade(args.report)
+        return
     sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
     if args.mode == "offline":
         _offline(sha, args.experiments)

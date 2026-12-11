@@ -2,6 +2,7 @@
 
 import asyncio
 import fcntl
+import hashlib
 import json
 import multiprocessing
 import os
@@ -12,8 +13,29 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .offline import FIXTURES
-from .sandbox import load_version
+from .sandbox import ROOT, load_version
 from .search_rescue import is_rescue
+
+
+def case_fingerprint(case):
+    payload = json.dumps(case, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def source_fingerprint():
+    """Hash source and prompts as read from the working tree, including dirty edits."""
+    paths = set(ROOT.glob("evals/*.py"))
+    for folder in ("agents", "services", "openrouter_client", "utils"):
+        paths.update(
+            path for path in (ROOT / "server" / folder).rglob("*")
+            if path.is_file() and path.suffix in {".py", ".md"}
+        )
+    paths.update(path for path in (ROOT / "server").glob("*.py"))
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        digest.update(path.relative_to(ROOT).as_posix().encode("utf-8") + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -37,12 +59,13 @@ def _trial_key(row):
 def _journal(path, source_sha, model, dry_run):
     """Lock one journal and discard an interrupted final, unterminated record."""
     if path is None:
-        yield {}, lambda row: None
+        yield {}, lambda row, case_hash: None
         return
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    scope = (source_sha, model, dry_run)
+    source_hash = source_fingerprint()
+    scope = (source_sha, source_hash, model, dry_run)
     with path.open("a+b") as stream:
         try:
             fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -62,12 +85,15 @@ def _journal(path, source_sha, model, dry_run):
                 os.fsync(stream.fileno())
                 break
             entry = json.loads(line)
-            if (entry["source_sha"], entry["model"], entry["dry_run"]) == scope:
+            if (entry["source_sha"], entry.get("source_fingerprint"), entry["model"], entry["dry_run"]) == scope:
                 row = entry["trial"]
-                rows[_trial_key(row)] = row
+                rows[_trial_key(row), entry.get("case_fingerprint")] = row
 
-        def append(row):
-            record = {"source_sha": source_sha, "model": model, "dry_run": dry_run, "trial": row}
+        def append(row, case_hash):
+            record = {
+                "source_sha": source_sha, "source_fingerprint": source_hash, "case_fingerprint": case_hash,
+                "model": model, "dry_run": dry_run, "trial": row,
+            }
             stream.write((json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())
@@ -157,6 +183,7 @@ async def run_matrix(
     ]
 
     completed = {}
+    case_hashes = {case["case_id"]: case_fingerprint(case) for case in cases}
     with _journal(journal, source_sha, model, api_key is None) as (saved, append):
         def record(spec, row, status):
             completed[spec.key] = row
@@ -168,7 +195,7 @@ async def run_matrix(
 
         pending = []
         for spec in specs:
-            cached = saved.get(spec.key)
+            cached = saved.get((spec.key, case_hashes[spec.case["case_id"]]))
             if cached is None or cached["position"] != spec.position:
                 pending.append(spec)
             else:
@@ -176,7 +203,7 @@ async def run_matrix(
                 record(spec, cached, "resumed")
 
         def finish(spec, row):
-            append(row)
+            append(row, case_hashes[spec.case["case_id"]])
             record(spec, row, "finished")
 
         if pending:

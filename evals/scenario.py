@@ -265,12 +265,15 @@ def grade(case, expected, events, observations, replies, before, after, success,
             event["agent_name"] for event in submitted
             if event["action"] == "create" and event["agent_name"] not in original_names
         }
-        # Cases without explicit checks are graded on who did the work, not on reply wording.
         checks = expected.get("deliverable_checks", [])
-        outcome = state_ok and any(
+        delivered = bool(checks) and any(
+            all(any(_contains(message, phrase) for phrase in group) for group in checks)
+            for message in map(_normalize, replies)
+        )
+        outcome = state_ok and delivered and any(
             entry.operation == "complete_task" and entry.success and entry.agent in created
             for entry in observations
-        ) and all(any(_contains(response, phrase) for phrase in group) for group in checks)
+        )
     else:
         routing = first_dispatch_matches(expected, submitted, original_names)
         if action == "find_thread":

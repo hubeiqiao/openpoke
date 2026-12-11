@@ -351,6 +351,11 @@
         "action": "new_agent",
         "new_agent": "Garden wind turbine permit",
         "deliverable": "Hello, do I need a permit to install a small wind turbine in my garden?",
+        "deliverable_checks": [
+          ["wind turbine"],
+          ["permit"],
+          ["do i need", "could you let me know", "could you tell me", "is a permit required"]
+        ],
         "trigger_changes": [],
         "unchanged_trigger_ids": []
       },

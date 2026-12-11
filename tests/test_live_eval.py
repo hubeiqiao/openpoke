@@ -10,7 +10,7 @@ from evals.offline import FIXTURES
 from evals.pilot_audit import regrade_saved
 from evals.run import PILOT_CASES
 from evals.sandbox import load_version
-from evals.scenario import Execution, ScriptedExecutor, grade
+from evals.scenario import Execution, ScriptedExecutor, ScriptedModel, grade
 
 
 def _cases(*ids):
@@ -80,6 +80,36 @@ def test_meter_records_returned_usage_and_handles_missing_prices():
         "tool_calls": [{"id": "lookup", "name": "search_agents", "arguments": {"query": "Ottawa"}}],
     }]
     assert estimate([{"calls": [call]}], None)["estimated_usd"] is None
+
+
+@pytest.mark.parametrize(("case_id", "reply", "delivered"), [
+    ("new_piano_tuning", "I'll draft that.", False),
+    ("new_piano_tuning", "The draft is ready.", False),
+    ("new_piano_tuning", "I drafted a note asking whether a Saturday piano tuning appointment is available.", False),
+    ("new_piano_tuning", "Still waiting on the full text.", False),
+    ("new_piano_tuning", "Hi, are you free for Saturday lunch? Let me know.", False),
+    ("new_piano_tuning", "Hello, do you have a Saturday appointment available for piano tuning?", True),
+    ("new_emergency_kit", "The three-day list for two adults covers water, food and a flashlight. I'll get the itemized list.", False),
+    ("new_quarterly_report_recipients", "I'll start a fresh draft asking who should receive the Q4 budget report.", False),
+    ("new_group_train", "The train options for four colleagues going to Kingston are pending. I still need a departure city.", False),
+    ("new_pet_insurance", "The cat insurance comparison will cover deductibles and exclusions. I'm waiting for the policies.", False),
+    ("new_bike_tuneup", "I'll draft a note about the price of a tune-up for a 20-inch bike and Saturday availability.", False),
+])
+def test_new_task_requires_visible_deliverable_after_successful_execution(monkeypatch, case_id, reply, delivered):
+    [case] = _cases(case_id)
+    original_call = ScriptedModel.__call__
+
+    async def respond(self, *, messages, **kwargs):
+        if "<new_agent_message>" in messages[0]["content"]:
+            return self.reply(content=reply)
+        return await original_call(self, messages=messages, **kwargs)
+
+    monkeypatch.setattr(ScriptedModel, "__call__", respond)
+    [trial] = asyncio.run(run_matrix([case], ("fix",), (10,), 1, "scripted-model"))
+    [execution] = trial["audit"][0]["executions"]
+    assert trial["routing"] and execution["success"] and execution["operation"] == "complete_task"
+    assert trial["final_user_visible_messages"][-1] == reply
+    assert trial["outcome"] is delivered
 
 
 def test_grader_separates_preferred_reuse_from_mailbox_outcome():

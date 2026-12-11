@@ -1,7 +1,9 @@
 import asyncio
 import json
 
-from evals import live
+import pytest
+
+from evals import live, trials
 from evals.offline import FIXTURES, result_json
 from evals.search_rescue import FIXTURES as RESCUE_FIXTURES
 from evals.trials import run_matrix
@@ -72,3 +74,37 @@ def test_resume_persists_before_progress_and_repairs_interrupted_tail(tmp_path, 
     asyncio.run(run_matrix(cases[1:2], versions, sizes, 1, "same-model", **{**config, "source_sha": "other-sha"}))
     assert len(executed) == 5
     assert len(journal.read_text().splitlines()) == 5
+
+
+@pytest.mark.parametrize("edit", [
+    "case", "server/agents/interaction_agent/system_prompt.md",
+    "server/agents/interaction_agent/runtime.py",
+])
+def test_resume_requires_matching_case_and_source_contents(tmp_path, monkeypatch, edit):
+    case = fixture_cases()[0]
+    checkout = tmp_path / "checkout"
+    monkeypatch.setattr(trials, "ROOT", checkout, raising=False)
+    source = checkout / edit
+    if edit != "case":
+        source.parent.mkdir(parents=True)
+        source.write_text("original contents", encoding="utf-8")
+    progress = []
+
+    def evaluate():
+        return asyncio.run(run_matrix(
+            [case], ("fix",), (10,), 1, "test-model", journal=tmp_path / "run.jsonl",
+            source_sha="same-commit", progress=progress.append,
+        ))
+
+    evaluate()
+    evaluate()
+    if edit == "case":
+        case["request"] += " Please do that today."
+    else:
+        source.write_text("uncommitted edit", encoding="utf-8")
+    evaluate()
+    evaluate()
+
+    assert [line.split(" · ")[0].split()[-1] for line in progress] == [
+        "finished", "resumed", "finished", "resumed",
+    ]

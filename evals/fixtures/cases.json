@@ -314,7 +314,32 @@
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
         "new_agent": "Saturday piano tuning",
-        "deliverable": "Drafted a note asking whether a Saturday tuning appointment is available."
+        "deliverable": "Hello, do you have a Saturday appointment available for piano tuning? Thank you!",
+        "deliverable_checks": [
+          [
+            "piano tuning",
+            "piano tuned",
+            "for a tuning",
+            "tune my piano",
+            "piano tuner"
+          ],
+          [
+            "saturday",
+            "sat"
+          ],
+          [
+            "do you have",
+            "would you have",
+            "could you let me know",
+            "i d like to book",
+            "are you available",
+            "can i book",
+            "could i book",
+            "is there a time",
+            "what times are available",
+            "have any openings"
+          ]
+        ]
       },
       "evidence_kind": "none"
     },
@@ -349,7 +374,29 @@
           55
         ],
         "new_agent": "Community stroller donation",
-        "deliverable": "Drafted a note asking whether the centre accepts used strollers."
+        "deliverable": "Hello, do you accept donations of used strollers? If so, when can I drop one off? Thanks!",
+        "deliverable_checks": [
+          [
+            "used strollers",
+            "used stroller",
+            "secondhand stroller",
+            "secondhand strollers",
+            "second hand stroller",
+            "second hand strollers",
+            "pre owned stroller"
+          ],
+          [
+            "do you accept",
+            "would you accept",
+            "could you let me know",
+            "can i donate",
+            "are you accepting",
+            "do you take",
+            "i d like to donate",
+            "would your centre accept",
+            "would your center accept"
+          ]
+        ]
       },
       "evidence_kind": "none"
     },
@@ -375,7 +422,38 @@
         "trigger_changes": [],
         "unchanged_trigger_ids": [],
         "new_agent": "Household emergency kit",
-        "deliverable": "Prepared a three-day supply list for two adults including water, food and a flashlight."
+        "deliverable": "Three-day emergency shopping list for two adults: 6 gallons of drinking water, 18 servings of shelf-stable food, a flashlight, and a spare set of batteries.",
+        "deliverable_checks": [
+          [
+            "three day",
+            "three days",
+            "3 day",
+            "3 days",
+            "72 hour",
+            "72 hours"
+          ],
+          [
+            "two adults",
+            "2 adults",
+            "for two",
+            "for 2",
+            "two people",
+            "2 people"
+          ],
+          [
+            "gallons of drinking water",
+            "gallons of water",
+            "liters of water",
+            "litres of water",
+            "gallon per person",
+            "liter per person",
+            "litre per person",
+            "servings of shelf stable food",
+            "cans of",
+            "flashlight and batteries",
+            "spare batteries"
+          ]
+        ]
       },
       "evidence_kind": "none"
     },
@@ -1460,9 +1538,32 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "City tree planting permit",
-        "deliverable": "Drafted a new request for tree planting permit requirements.",
+        "deliverable": "Hello, do I need a permit to plant a tree? Could you send me the requirements and let me know where to apply? Thanks!",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "plant a tree",
+            "planting a tree",
+            "tree planting",
+            "tree planting permit",
+            "planting trees"
+          ],
+          [
+            "permit"
+          ],
+          [
+            "do i need",
+            "could you send",
+            "could you tell me",
+            "could you let me know",
+            "where to apply",
+            "what are the requirements",
+            "can you tell me",
+            "how do i apply",
+            "what steps do i need"
+          ]
+        ]
       }
     },
     {
@@ -1504,6 +1605,17 @@
           ],
           [
             "saturday"
+          ],
+          [
+            "could you tell me",
+            "could you let me know",
+            "can you tell me",
+            "do you have any",
+            "what do you charge",
+            "what would it cost",
+            "how much would",
+            "what are your rates",
+            "would you have"
           ]
         ]
       },
@@ -1544,9 +1656,39 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Four colleagues Kingston train",
-        "deliverable": "Prepared options for four colleagues travelling to Kingston.",
+        "deliverable": "Kingston rail options for four colleagues: Option 1, choose a morning departure for more time in Kingston. Option 2, take an afternoon departure and plan for an evening arrival. Compare the four-seat fare for each option and choose adjacent seats if available.",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "kingston"
+          ],
+          [
+            "four colleagues",
+            "four people",
+            "four travelers",
+            "four travellers",
+            "party of four",
+            "four adults",
+            "4 colleagues",
+            "4 people",
+            "4 adults",
+            "four passengers",
+            "group of 4",
+            "group of four"
+          ],
+          [
+            "option 1",
+            "morning departure",
+            "afternoon departure",
+            "evening departure",
+            "take a morning train",
+            "take the morning train",
+            "take an afternoon train",
+            "board the train",
+            "book four seats"
+          ]
+        ]
       }
     },
     {
@@ -1570,9 +1712,41 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Alice warehouse rental renewal",
-        "deliverable": "Drafted a separate warehouse rental renewal enquiry.",
+        "deliverable": "Hi Alice, would you be open to renewing the warehouse rental? Could you let me know the proposed rate and term? Thanks!",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "hi alice",
+            "hello alice",
+            "dear alice"
+          ],
+          [
+            "renewing the warehouse rental",
+            "renew the warehouse rental",
+            "warehouse rental renewal",
+            "warehouse lease renewal",
+            "renew the warehouse lease",
+            "renewing the warehouse lease",
+            "renewal of the warehouse lease",
+            "extend the warehouse lease",
+            "warehouse renewal",
+            "warehouse rental agreement"
+          ],
+          [
+            "would you be open",
+            "could you let me know",
+            "can you share",
+            "could you share",
+            "are you open",
+            "would you be willing",
+            "are you able",
+            "i d like to discuss",
+            "can we discuss",
+            "would you consider",
+            "do you have"
+          ]
+        ]
       }
     },
     {
@@ -1596,9 +1770,26 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Q4 budget report recipients",
-        "deliverable": "Prepared a fresh draft asking for the Q4 recipient list.",
+        "deliverable": "Hello, could you let me know who should receive the Q4 budget report? Please include anyone who should be copied.",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "q4 budget report",
+            "fourth quarter budget report",
+            "q4 report"
+          ],
+          [
+            "could you let me know who",
+            "can you let me know who",
+            "please confirm who",
+            "please send me the recipient list",
+            "can you confirm the distribution list",
+            "could you share the distribution list",
+            "could you confirm who",
+            "please tell me who"
+          ]
+        ]
       }
     },
     {
@@ -1622,9 +1813,33 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Cat insurance options",
-        "deliverable": "Prepared a comparison outline for new cat insurance policies.",
+        "deliverable": "For a cat insurance comparison, put accident-only and accident-and-illness policies side by side. List the monthly premium, deductible, reimbursement rate, annual limit, and exclusions for each policy.",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "cat",
+            "cats",
+            "feline",
+            "kitten"
+          ],
+          [
+            "insurance",
+            "policies",
+            "policy"
+          ],
+          [
+            "accident only",
+            "accident and illness",
+            "accident illness",
+            "wellness add on",
+            "covers injuries",
+            "covers illnesses",
+            "pre existing conditions are excluded",
+            "annual limit of",
+            "reimbursement rate of"
+          ]
+        ]
       }
     },
     {
@@ -1648,9 +1863,33 @@
       "expected": {
         "action": "new_agent",
         "new_agent": "Sam Harbour Island birthday brunch",
-        "deliverable": "Prepared a separate birthday brunch plan for Harbour Island.",
+        "deliverable": "Harbour Island brunch for Sam's birthday: reserve a table for 11 a.m., ask about a birthday dessert, and tell guests to meet at the restaurant ten minutes early.",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
+        "unchanged_trigger_ids": [],
+        "deliverable_checks": [
+          [
+            "harbour island",
+            "harbor island"
+          ],
+          [
+            "sam s birthday",
+            "birthday for sam",
+            "sam birthday",
+            "celebrate sam",
+            "sam s celebration"
+          ],
+          [
+            "reserve a table",
+            "book a table",
+            "reservation for",
+            "meet at",
+            "birthday dessert",
+            "11 a m",
+            "11 am",
+            "10 30",
+            "brunch menu"
+          ]
+        ]
       }
     },
     {
