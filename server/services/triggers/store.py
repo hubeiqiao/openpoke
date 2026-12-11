@@ -77,7 +77,9 @@ class TriggerStore:
             ).fetchone()
         return self._row_to_record(row) if row else None
 
-    def update(self, trigger_id: int, agent_name: str, fields: Dict[str, Any]) -> bool:
+    def update(
+        self, trigger_id: int, agent_name: str, fields: Dict[str, Any], *, expected_payload: str | None = None,
+    ) -> bool:
         if not fields:
             return False
         assignments = ", ".join(f"{key} = :{key}" for key in fields.keys())
@@ -91,6 +93,9 @@ class TriggerStore:
             "trigger_id": trigger_id,
             "agent_name": agent_name,
         }
+        if expected_payload is not None:
+            sql += " AND payload = :expected_payload"
+            payload["expected_payload"] = expected_payload
         with self._lock, self._connect() as conn:
             cursor = conn.execute(sql, payload)
             return cursor.rowcount > 0

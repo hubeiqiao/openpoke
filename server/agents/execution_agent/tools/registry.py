@@ -20,13 +20,13 @@ def get_tool_schemas() -> List[Dict[str, Any]]:
 
 
 # Return Python callables for executing tools by name
-def get_tool_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:
+def get_tool_registry(agent_name: str, *, reminder_request: str | None = None) -> Dict[str, Callable[..., Any]]:
     """Return Python callables for executing tools by name."""
 
     registry: Dict[str, Callable[..., Any]] = {}
     registry.update(gmail.build_registry(agent_name))
     registry.update(get_task_registry(agent_name))
-    registry.update(triggers.build_registry(agent_name))
+    registry.update(triggers.build_registry(agent_name, reminder_request=reminder_request))
     return registry
 
 

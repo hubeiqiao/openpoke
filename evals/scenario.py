@@ -85,12 +85,12 @@ class ScriptedExecutor:
     case: dict
     observations: list[Execution] = field(default_factory=list)
 
-    def bind(self, *, agent_name: str):
+    def bind(self, *, agent_name: str, reminder_request: str | None = None):
         async def execute(instructions: str):
-            return self.execute(agent_name, instructions)
+            return self.execute(agent_name, instructions, reminder_request=reminder_request)
         return SimpleNamespace(execute=execute)
 
-    def execute(self, agent: str, instructions: str):
+    def execute(self, agent: str, instructions: str, *, reminder_request: str | None = None):
         try:
             text = instructions.strip()
             fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.DOTALL | re.IGNORECASE)
@@ -108,7 +108,11 @@ class ScriptedExecutor:
             # single closest one, so exact wording copied from the roster earns no advantage.
             matches = _closest_reminders(records, phrase) if isinstance(phrase, str) else []
             if len(matches) == 1 and status in ("active", "paused"):
-                updated = self.lab.triggers.update_trigger(matches[0].id, agent_name=agent, status=status)
+                guard = {"reminder_request": reminder_request} if reminder_request is not None else {}
+                try:
+                    updated = self.lab.triggers.update_trigger(matches[0].id, agent_name=agent, status=status, **guard)
+                except ValueError as exc:
+                    return self._result(agent, operation, False, str(exc))
                 if updated is not None:
                     return self._result(agent, operation, True, f"{updated.payload} is {updated.status}.", updated.id)
             return self._result(agent, operation, False, "No unique owned reminder matches that request.")

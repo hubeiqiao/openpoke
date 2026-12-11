@@ -171,6 +171,7 @@ def _update_trigger_tool(
     recurrence_rule: Optional[str] = None,
     start_time: Optional[str] = None,
     status: Optional[str] = None,
+    reminder_request: str | None = None,
 ) -> Dict[str, Any]:
     try:
         trigger_id_int = int(trigger_id)
@@ -187,6 +188,7 @@ def _update_trigger_tool(
             start_time=start_time,
             timezone_name=timezone_value,
             status=status,
+            reminder_request=reminder_request,
         )
     except Exception as exc:  # pragma: no cover - defensive
         _LOG_STORE.record_action(
@@ -232,14 +234,14 @@ def _list_triggers_tool(*, agent_name: str) -> Dict[str, Any]:
 
 
 # Return trigger tool callables bound to a specific agent
-def build_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:
+def build_registry(agent_name: str, *, reminder_request: str | None = None) -> Dict[str, Callable[..., Any]]:
     """Return trigger tool callables bound to a specific agent."""
 
     def create_trigger(**arguments):
         return _create_trigger_tool(agent_name=agent_name, **arguments)
 
     def update_trigger(**arguments):
-        return _update_trigger_tool(agent_name=agent_name, **arguments)
+        return _update_trigger_tool(agent_name=agent_name, reminder_request=reminder_request, **arguments)
 
     def list_triggers():
         return _list_triggers_tool(agent_name=agent_name)

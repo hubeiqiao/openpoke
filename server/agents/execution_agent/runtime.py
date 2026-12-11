@@ -28,12 +28,13 @@ class ExecutionAgentRuntime:
     MAX_TOOL_ITERATIONS = 8
 
     # Initialize execution agent runtime with settings, tools, and agent instance
-    def __init__(self, agent_name: str):
+    def __init__(self, agent_name: str, *, reminder_request: str | None = None):
         settings = get_settings()
         self.agent = ExecutionAgent(agent_name)
         self.api_key = settings.openrouter_api_key
         self.model = settings.execution_agent_model
-        self.tool_registry = get_tool_registry(agent_name=agent_name)
+        registry_context = {} if reminder_request is None else {"reminder_request": reminder_request}
+        self.tool_registry = get_tool_registry(agent_name=agent_name, **registry_context)
         self.tool_schemas = get_tool_schemas()
         self.allowed_tool_arguments = {
             item["function"]["name"]: frozenset(item["function"]["parameters"]["properties"])

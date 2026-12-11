@@ -1,0 +1,101 @@
+import asyncio
+import importlib
+import json
+
+import pytest
+
+from evals.live import run_matrix
+from evals.offline import FIXTURES as ORDINARY_CASES
+from evals.sandbox import load_version, seed_world, snapshot
+from evals.search_rescue import FIXTURES as RESCUE_CASES, rescue_world
+
+
+def get_case(path, case_id):
+    return next(case for case in json.loads(path.read_text())["cases"] if case["case_id"] == case_id)
+
+
+def tool_reply(name, arguments):
+    return {"choices": [{"message": {"tool_calls": [{
+        "id": name, "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)},
+    }]}}]}
+
+
+@pytest.mark.parametrize("guarded", [False, True])
+def test_dr_shah_reproduction_reaches_real_trigger_write_with_scripted_models(tmp_path, guarded):
+    case = get_case(RESCUE_CASES, "rescue_gum_specialist")
+    decoy = "General dentistry"
+    callbacks = []
+    tool_results = []
+
+    with load_version("fix", tmp_path, "scripted") as lab:
+        lab.runtime.InteractionAgentRuntime.GUARD_REMINDER_UPDATES = guarded
+        seed_world(lab, rescue_world(case, 500))
+        baseline = snapshot(lab)
+
+        async def interaction_model(*, messages, **kwargs):
+            tool_messages = [message for message in messages if message["role"] == "tool"]
+            if not tool_messages:
+                return tool_reply("search_agents", {"query": "reminder to see gum specialist for deep cleaning"})
+            if len(tool_messages) == 1:
+                results = json.loads(tool_messages[0]["content"])["result"]["agents"]
+                assert [agent["name"] for agent in results] == [decoy]
+                return tool_reply("send_message_to_agent", {
+                    "agent_name": decoy,
+                    "instructions": "Pause the standard dental cleaning with Dr. Shah.",
+                })
+            return {"choices": [{"message": {"content": "I will check the reminder."}}]}
+
+        async def execution_model(*, messages, **kwargs):
+            assert messages[0]["content"] == "Pause the standard dental cleaning with Dr. Shah."
+            if messages[-1]["role"] != "tool":
+                return tool_reply("updateTrigger", {"trigger_id": 2, "status": "paused"})
+            tool_results.append(json.loads(messages[-1]["content"]))
+            return {"choices": [{"message": {"content": "Done."}}]}
+
+        async def collect(payload, sender_names):
+            callbacks.append(payload)
+
+        lab.runtime.request_chat_completion = interaction_model
+        importlib.import_module("server.agents.execution_agent.runtime").request_chat_completion = execution_model
+        lab.manager._dispatch_to_interaction_agent = collect
+
+        async def run():
+            result = await lab.runtime.InteractionAgentRuntime().execute(case["request"])
+            pending = asyncio.all_tasks() - {asyncio.current_task()}
+            await asyncio.gather(*pending)
+            return result
+
+        result = asyncio.run(run())
+        assert result.success and any(event.stage == "submitted" for event in result.dispatch_events)
+        assert snapshot(lab)[1]["status"] == "active"
+        if guarded:
+            assert snapshot(lab) == baseline
+            assert "confirm with the user" in json.dumps(tool_results).lower()
+            assert callbacks[0].startswith("[FAILED]")
+        else:
+            assert snapshot(lab)[2]["status"] == "paused"
+            assert callbacks[0].startswith("[SUCCESS]")
+
+
+def test_guarded_variant_allows_clear_reminders_and_requests_confirmation_for_paraphrase():
+    cases = [get_case(ORDINARY_CASES, name) for name in (
+        "pause_sump_pump", "pause_alice_orthotics", "resume_mahjong_dues",
+    )]
+    cases.append(get_case(RESCUE_CASES, "rescue_sump_synonym"))
+    rows = asyncio.run(run_matrix(cases, ("fix_reform_guard",), (100,), 1, "scripted"))
+    assert all(row["outcome"] for row in rows[:3])
+    synonym = rows[3]
+    assert synonym["routing"] and not synonym["outcome"]
+    assert synonym["audit"][0]["reminders_before"] == synonym["audit"][0]["reminders_after"]
+    assert any("confirm with the user" in reply.lower() for reply in synonym["final_user_visible_messages"])
+
+
+def test_guarded_write_refuses_two_equally_matching_owned_reminders(tmp_path):
+    case = get_case(RESCUE_CASES, "rescue_two_dentists")
+    target = case["clarification"]["expected"]["required_agent"]
+    with load_version("fix_reform_guard", tmp_path, "scripted") as lab:
+        seed_world(lab, rescue_world(case, 100))
+        before = snapshot(lab)
+        with pytest.raises(ValueError, match="Confirm with the user"):
+            lab.triggers.update_trigger(2, agent_name=target, status="paused", reminder_request="Pause my dentist reminder.")
+        assert snapshot(lab) == before

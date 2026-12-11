@@ -60,6 +60,7 @@ class InteractionAgentRuntime:
 
     MAX_TOOL_ITERATIONS = 8
     REFORMULATE_SEARCH = False
+    GUARD_REMINDER_UPDATES = False
 
     # Initialize interaction agent runtime with settings and service dependencies
     def __init__(self) -> None:
@@ -98,7 +99,7 @@ class InteractionAgentRuntime:
             )
 
             logger.info("Processing user message through interaction agent")
-            await self._run_interaction_loop(system_prompt, messages, events, summary)
+            await self._run_interaction_loop(system_prompt, messages, events, summary, user_request=user_message)
 
             final_response = self._finalize_response(summary)
 
@@ -147,6 +148,7 @@ class InteractionAgentRuntime:
             )
 
             logger.info("Processing execution agent results")
+            # A batch callback can merge unrelated user turns, so it has no trusted user request.
             await self._run_interaction_loop(system_prompt, messages, events, summary)
 
             final_response = self._finalize_response(summary)
@@ -183,6 +185,8 @@ class InteractionAgentRuntime:
         messages: List[Dict[str, Any]],
         events: list[DispatchEvent],
         summary: _LoopSummary,
+        *,
+        user_request: str = "",
     ) -> None:
         """Iteratively query the LLM until it issues a final response."""
 
@@ -235,7 +239,10 @@ class InteractionAgentRuntime:
                 if tool_call.name in DISPATCH_ACTIONS:
                     action, name_key = DISPATCH_ACTIONS[tool_call.name]
                     name = tool_call.arguments.get(name_key)
-                    dispatch = Dispatch(events, name if isinstance(name, str) else None, action)
+                    dispatch = Dispatch(
+                        events, name if isinstance(name, str) else None, action,
+                        reminder_request=user_request if self.GUARD_REMINDER_UPDATES else None,
+                    )
 
                 if is_search and (remaining < 2 or len(search_queries) >= 2):
                     search_budget_reached = True

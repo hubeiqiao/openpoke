@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from ...logging_config import logger
-from ...agents.agent_ranking import ReminderMatch
+from ...agents.agent_ranking import ReminderMatch, keywords
 from .models import TriggerRecord
 from .store import TriggerStore
 from .utils import (
@@ -22,6 +22,10 @@ from .utils import (
 
 
 MISSED_TRIGGER_GRACE_PERIOD = timedelta(minutes=5)
+GENERIC_REMINDER_WORDS = frozenset("""
+    cancel check confirm disable dr enable get inspect look off one schedule see stop
+    suspend test today tomorrow tonight
+""".split())
 
 
 class TriggerService:
@@ -81,10 +85,20 @@ class TriggerService:
         status: Optional[str] = None,
         last_error: Optional[str] = None,
         clear_error: bool = False,
+        reminder_request: str | None = None,
     ) -> Optional[TriggerRecord]:
         existing = self._store.fetch_one(trigger_id, agent_name)
         if existing is None:
             return None
+        if reminder_request is not None:
+            terms = keywords(reminder_request) - GENERIC_REMINDER_WORDS
+            score = len(terms & keywords(existing.payload))
+            if score < max(1, min(2, len(terms))) or any(
+                other.id != existing.id and other.status in {"active", "paused"}
+                and len(terms & keywords(other.payload)) >= score
+                for other in self._store.list_for_agent(agent_name)
+            ):
+                raise ValueError("Confirm with the user which reminder to change. This reminder is not a clear match.")
 
         tz = resolve_timezone(timezone_name or existing.timezone)
         start_reference = (
@@ -178,7 +192,12 @@ class TriggerService:
         if not fields:
             return existing
 
-        updated = self._store.update(trigger_id, agent_name, fields)
+        if reminder_request is not None:
+            updated = self._store.update(trigger_id, agent_name, fields, expected_payload=existing.payload)
+            if not updated:
+                raise ValueError("Confirm with the user which reminder to change. The reminder changed before the update.")
+        else:
+            updated = self._store.update(trigger_id, agent_name, fields)
         return self._store.fetch_one(trigger_id, agent_name) if updated else existing
 
     def list_triggers(self, *, agent_name: str) -> List[TriggerRecord]:

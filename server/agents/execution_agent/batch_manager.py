@@ -64,7 +64,10 @@ class ExecutionBatchManager:
             if dispatch is None:
                 get_agent_roster().record_dispatch(agent_name)
             logger.info(f"[{agent_name}] Execution started")
-            runtime = ExecutionAgentRuntime(agent_name=agent_name)
+            runtime_args = {"agent_name": agent_name}
+            if dispatch is not None and dispatch.reminder_request is not None:
+                runtime_args["reminder_request"] = dispatch.reminder_request
+            runtime = ExecutionAgentRuntime(**runtime_args)
             result = await asyncio.wait_for(
                 runtime.execute(instructions),
                 timeout=self.timeout_seconds,

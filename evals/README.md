@@ -168,6 +168,27 @@ unnecessary creations, and SQLite state. The scripted model dispatches to a
 hidden target only after it appears in an actual tool reply. The dry run tests
 the harness and search plumbing.
 
+`--cases search_rescue_heldout` selects eight additional cases. The literal
+request returns a plausible decoy in each case. The fix prompt hides the target
+at 100 and 500 agents, and a natural rewording returns it on the first page.
+The cases include two controls that act after one precise search and an
+ambiguous case that asks which reminder to change.
+
+`--versions upstream,fix,fix_reform` compares the existing fix with an opt-in
+prompt and tool rule that asks for one distinct reformulation after a weak
+match. After two distinct queries in a turn, the tool directs the model to
+dispatch to a clear match or ask. The reformulation dry run deliberately
+scripts the literal query first, except in the controls. Calibration uses
+the measured fix rates for variants without their own paired pilot data.
+
+`fix_reform_guard` also checks the source user text at the reminder write
+boundary. A guarded write needs distinctive words that identify the existing
+payload and no equally strong match from the same owner's active or paused
+reminders. Paraphrases can require confirmation even after retrieval finds the
+right owner. A callback without a linked user turn also requires confirmation.
+The guard is enabled in that variant so the ordinary fix and reformulation
+scores remain comparable.
+
 ## Trial checkpoints and workers
 
 Live and dry runs append each finished trial to a JSONL journal and print a

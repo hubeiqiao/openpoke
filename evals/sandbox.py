@@ -18,7 +18,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "5b5f635"
-REFORM_VERSIONS = ("fix_reform",)
+GUARDED_REFORM = "fix_reform_guard"
+REFORM_VERSIONS = ("fix_reform", GUARDED_REFORM)
 FIX_VERSIONS = ("fix", *REFORM_VERSIONS)
 FIXED_NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 STAMP = "2026-01-01T00:00:00Z"
@@ -125,6 +126,8 @@ def _load(version: str, root: Path, is_fix: bool):
     roster = get_agent_roster()
     if version in REFORM_VERSIONS:
         runtime.InteractionAgentRuntime.REFORMULATE_SEARCH = True
+    if version == GUARDED_REFORM:
+        runtime.InteractionAgentRuntime.GUARD_REMINDER_UPDATES = True
     if version == "last8":
         # Only roster presentation changes in this baseline. Dispatch remains upstream.
         from html import escape
