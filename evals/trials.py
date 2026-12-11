@@ -9,6 +9,7 @@ import os
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -55,8 +56,66 @@ def _trial_key(row):
     return row["case_id"], row["version"], row["size"], row["run"]
 
 
+class SpendLimitReached(RuntimeError):
+    def __init__(self, message, rows):
+        super().__init__(message)
+        self.rows = rows
+
+
+class SpendCap:
+    """Account for paid journal rows and reserve the cost of outstanding trials."""
+
+    def __init__(self, limit, price, reservations):
+        self.limit = Decimal(str(limit))
+        self.rates = Decimal(str(price.input_per_million)), Decimal(str(price.output_per_million))
+        self.reservations = {version: Decimal(str(value)) for version, value in reservations.items()}
+        self.spent = Decimal(0)
+        self.unmetered_calls = 0
+        self.stop_reason = None
+
+    @property
+    def computed_usd(self):
+        return float(self.spent)
+
+    def record(self, row, *, same_model=True):
+        for call in row["calls"]:
+            if same_model:
+                tokens = (call.get("prompt_tokens"), call.get("completion_tokens"))
+                if all(isinstance(token, (int, float)) and not isinstance(token, bool)
+                       and Decimal(str(token)).is_finite() and token >= 0 for token in tokens):
+                    self.spent += sum(Decimal(str(token)) * rate for token, rate in zip(tokens, self.rates)) / 1_000_000
+                    continue
+            else:
+                cost = call.get("computed_cost")
+                if isinstance(cost, (int, float)) and Decimal(str(cost)).is_finite() and cost >= 0:
+                    self.spent += Decimal(str(cost))
+                    continue
+            self.unmetered_calls += 1
+
+    def allow(self, spec, inflight=()):
+        if self.stop_reason:
+            return False
+        reserved = sum(self.reservations[trial.version] for trial in inflight)
+        proposed = self.reservations[spec.version]
+        if self.unmetered_calls:
+            self.stop_reason = "Stopped because some completed provider calls have no computed cost."
+        elif self.spent + reserved + proposed > self.limit:
+            self.stop_reason = (
+                f"Spend cap ${self.limit:.6f} would be exceeded before {spec.version}/{spec.case['case_id']} "
+                f"(computed cost ${self.spent:.6f}, in-flight reservations ${reserved:.6f}, next trial ${proposed:.6f})."
+            )
+        return self.stop_reason is None
+
+    def failure(self):
+        if self.unmetered_calls:
+            return f"Provider usage was unavailable for {self.unmetered_calls} calls. Computed cost so far ${self.spent:.6f}."
+        if self.spent > self.limit:
+            return f"Computed cost ${self.spent:.6f} exceeded the ${self.limit:.6f} spend cap."
+        return self.stop_reason
+
+
 @contextmanager
-def _journal(path, source_sha, model, dry_run, source_hash=None):
+def _journal(path, source_sha, model, dry_run, source_hash=None, spend=None):
     """Lock one journal and discard an interrupted final, unterminated record."""
     if path is None:
         yield {}, lambda row, case_hash: None
@@ -85,6 +144,8 @@ def _journal(path, source_sha, model, dry_run, source_hash=None):
                 os.fsync(stream.fileno())
                 break
             entry = json.loads(line)
+            if spend is not None and entry["dry_run"] is False:
+                spend.record(entry["trial"], same_model=entry["model"] == model)
             if (entry["source_sha"], entry.get("source_fingerprint"), entry["model"], entry["dry_run"]) == scope:
                 row = entry["trial"]
                 rows[_trial_key(row), entry.get("case_fingerprint")] = row
@@ -118,14 +179,14 @@ def _isolated_trial(spec, model, api_key, price, directory):
             return asyncio.run(_execute(lab, spec, api_key, price))
 
 
-async def _parallel_trials(pending, jobs, model, api_key, price, directory, finish):
+async def _parallel_trials(pending, jobs, model, api_key, price, directory, finish, spend):
     loop = asyncio.get_running_loop()
     queue = iter(pending)
     futures = {}
     with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn")) as pool:
         def submit_next():
             spec = next(queue, None)
-            if spec is not None:
+            if spec is not None and (spend is None or spend.allow(spec, futures.values())):
                 future = loop.run_in_executor(pool, _isolated_trial, spec, model, api_key, price, directory)
                 futures[future] = spec
 
@@ -149,12 +210,14 @@ async def _parallel_trials(pending, jobs, model, api_key, price, directory, fini
             raise error
 
 
-async def _sequential_trials(pending, versions, model, api_key, price, directory, finish):
+async def _sequential_trials(pending, versions, model, api_key, price, directory, finish, spend):
     for version in versions:
         specs = [spec for spec in pending if spec.version == version]
         if specs:
             with load_version(version, Path(directory) / version, model, api_key) as lab:
                 for spec in specs:
+                    if spend is not None and not spend.allow(spec):
+                        return
                     finish(spec, await _execute(lab, spec, api_key, price))
 
 
@@ -168,7 +231,7 @@ def _reprice(row, price):
 
 async def run_matrix(
     cases, versions, sizes, runs, model, *, api_key=None, price=None, jobs=1,
-    journal=None, source_sha=None, source_hash=None, progress=None,
+    journal=None, source_sha=None, source_hash=None, progress=None, spend=None,
 ):
     """Grade trials, journal completions, and return rows in requested matrix order."""
     if jobs < 1:
@@ -184,7 +247,7 @@ async def run_matrix(
 
     completed = {}
     case_hashes = {case["case_id"]: case_fingerprint(case) for case in cases}
-    with _journal(journal, source_sha, model, api_key is None, source_hash) as (saved, append):
+    with _journal(journal, source_sha, model, api_key is None, source_hash, spend) as (saved, append):
         def record(spec, row, status):
             completed[spec.key] = row
             if progress:
@@ -204,12 +267,16 @@ async def run_matrix(
 
         def finish(spec, row):
             append(row, case_hashes[spec.case["case_id"]])
+            if spend is not None:
+                spend.record(row)
             record(spec, row, "finished")
 
         if pending:
             with TemporaryDirectory(prefix="openpoke-eval-") as directory:
                 if jobs == 1:
-                    await _sequential_trials(pending, versions, model, api_key, price, directory, finish)
+                    await _sequential_trials(pending, versions, model, api_key, price, directory, finish, spend)
                 else:
-                    await _parallel_trials(pending, jobs, model, api_key, price, directory, finish)
+                    await _parallel_trials(pending, jobs, model, api_key, price, directory, finish, spend)
+    if spend is not None and (failure := spend.failure()):
+        raise SpendLimitReached(failure, [completed[spec.key] for spec in specs if spec.key in completed])
     return [completed[spec.key] for spec in specs]

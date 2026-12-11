@@ -447,4 +447,23 @@ def live_markdown(report):
             "", "| Case | Case fingerprint |", "| --- | --- |",
         ])
         lines.extend(f"| `{case}` | `{digest}` |" for case, digest in provenance["case_fingerprints"].items())
+    if (spend := report.get("spend")) and spend["per_version"]:
+        lines.extend(["", "## Spend estimate and accounting", "", spend["estimate_method"] + ".", ""])
+        for role, source in spend["calibration_sources"].items():
+            lines.append(f"- {role.title()} calibration report `{source['file']}` at `{source['commit']}`")
+        if spend["max_cost_usd"] is not None:
+            lines.append(f"- Cap ${spend['max_cost_usd']:.6f}")
+        if spend["computed_usd"] is not None:
+            lines.append(f"- Computed cost ${spend['computed_usd']:.6f}")
+        if spend["stop_reason"]:
+            lines.append(f"- {spend['stop_reason']}")
+        lines.extend([
+            "", spend["reservation_method"] + ".", "",
+            "| Version | Mean USD per trial | Reservation USD per trial |",
+            "| --- | ---: | ---: |",
+        ])
+        lines.extend(
+            f"| {version} | {values['mean_usd_per_trial']:.6f} | {values['reserved_usd_per_trial']:.6f} |"
+            for version, values in spend["per_version"].items()
+        )
     return "\n".join(lines) + "\n"

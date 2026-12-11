@@ -242,6 +242,16 @@ readable. A partial final line from an interruption is discarded on resume.
 trial has its own imports, roster, SQLite database and event loop. Final
 reports follow matrix order regardless of worker completion order.
 
+`--max-cost USD` checks computed journal spend and reserves twice the
+largest estimated trial for each in-flight and proposed trial of its
+version. If admitting a trial would exceed the cap, the runner stops
+submitting work, drains outstanding trials, saves the journal and partial
+report, and exits nonzero. The cap uses token-based cost even when the
+provider reports zero. In-flight usage can exceed its estimate. Reports
+record the calibration inputs, per-version estimates and charged total.
+To resume, reuse the journal at the same commit. For a separate stage,
+pass the remaining budget as its cap.
+
 For a paid run, export `OPENROUTER_API_KEY` in the calling shell and invoke
 `scripts/frozen_run.sh COMMIT` followed by the live evaluator arguments. Set
 `PYTHON` to the path of the Python interpreter with OpenPoke's dependencies

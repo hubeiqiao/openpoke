@@ -7,6 +7,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from .offline import FIXTURES, evaluate, markdown, result_json
@@ -75,11 +76,25 @@ def _live_run_label(requested, cases, model, versions, sizes, runs, *, source_ha
     return f"{case_set}-{digest}"
 
 
+def _spend_estimates(rows, versions, price, calibration, estimate):
+    per_version = {}
+    for version in versions:
+        trials = [trial for trial in rows if trial["version"] == version]
+        typical = estimate(trials, price, calibration=calibration)["estimated_usd"]
+        peak = max(estimate([trial], price, calibration=calibration)["estimated_usd"] for trial in trials)
+        per_version[version] = {
+            "mean_usd_per_trial": typical / len(trials),
+            "largest_usd_per_trial": peak,
+            "reserved_usd_per_trial": 2 * peak,
+        }
+    return per_version
+
+
 def _live(args, sha: str, parser):
     from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
     from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
-    from .trials import case_fingerprint, source_fingerprint
+    from .trials import SpendCap, SpendLimitReached, case_fingerprint, source_fingerprint
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
     rescue_fixtures = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
@@ -99,6 +114,8 @@ def _live(args, sha: str, parser):
         parser.error("Choose unique sizes between 2 and 2000 and a positive run count")
     if args.jobs < 1:
         parser.error("Choose a positive worker count")
+    if args.max_cost is not None and (not math.isfinite(args.max_cost) or args.max_cost < 0):
+        parser.error("Supply a nonnegative finite --max-cost in USD")
     if any(case["task_type"] == "search_rescue" for case in cases) and min(sizes) < 10:
         parser.error("Search-rescue layouts require at least 10 agents")
     rates = args.input_price_per_million, args.output_price_per_million
@@ -110,14 +127,18 @@ def _live(args, sha: str, parser):
     if not (args.dry_run or args.estimate_only) and price is None:
         parser.error("Live requests require both prices for the preflight estimate")
     calibration = None
+    calibration_sources = {}
     if bool(args.calibrate_from) != bool(args.calibration_reference):
         parser.error("Supply both --calibrate-from and --calibration-reference")
     if args.calibrate_from:
         try:
-            calibration = Calibration.from_reports(
-                json.loads(args.calibrate_from.read_text(encoding="utf-8")),
-                json.loads(args.calibration_reference.read_text(encoding="utf-8")),
-            )
+            provider_report = json.loads(args.calibrate_from.read_text(encoding="utf-8"))
+            reference_report = json.loads(args.calibration_reference.read_text(encoding="utf-8"))
+            calibration = Calibration.from_reports(provider_report, reference_report)
+            calibration_sources = {
+                "provider": {"file": args.calibrate_from.name, "commit": provider_report.get("source_sha")},
+                "reference": {"file": args.calibration_reference.name, "commit": reference_report.get("source_sha")},
+            }
             if calibration.model != args.model or not all(calibration.covers(version) for version in versions):
                 raise ValueError("Calibration must cover the requested model and versions")
         except (OSError, ValueError) as exc:
@@ -150,15 +171,36 @@ def _live(args, sha: str, parser):
     if args.estimate_only:
         return
     rows = scripted
+    per_version = _spend_estimates(scripted, versions, price, calibration, estimate) if price else {}
+    spend = None
+    stop = None
     if not args.dry_run:
         # This branch is entered only for a deliberate provider run. It never loads .env.
         key = os.environ.get("OPENROUTER_API_KEY")
         if not key:
             parser.error("Set OPENROUTER_API_KEY for a provider run, or use --dry-run")
-        rows = asyncio.run(run_matrix(
-            cases, versions, sizes, args.runs, args.model, api_key=key, price=price, jobs=args.jobs, **tracking,
-        ))
+        if args.max_cost is not None:
+            reservations = {version: values["reserved_usd_per_trial"] for version, values in per_version.items()}
+            spend = SpendCap(args.max_cost, price, reservations)
+        try:
+            rows = asyncio.run(run_matrix(
+                cases, versions, sizes, args.runs, args.model,
+                api_key=key, price=price, jobs=args.jobs, spend=spend, **tracking,
+            ))
+        except SpendLimitReached as error:
+            rows = error.rows
+            stop = str(error)
     report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
+    report["spend"] = {
+        "max_cost_usd": args.max_cost,
+        "computed_usd": spend.computed_usd if spend else report["actual_usage"]["computed_cost"]["total"],
+        "unmetered_calls": spend.unmetered_calls if spend else None,
+        "stop_reason": stop,
+        "estimate_method": budget["calibration_method"] or "Scripted serialized UTF-8 sizes at four bytes per token",
+        "reservation_method": "Twice the largest estimated trial per version in the requested matrix",
+        "calibration_sources": calibration_sources,
+        "per_version": per_version,
+    }
     report.update(source_sha=sha, fixture_version=fixtures["version"], case_set=_case_selectors(args.cases))
     report["provenance"] = {
         "commit": source_sha, "versions": list(versions), "case_sets": report["case_set"],
@@ -175,6 +217,11 @@ def _live(args, sha: str, parser):
             report["search_rescue"]["blind_fixture_version"] = blind_fixtures["version"]
     _write(stem, result_json(report), live_markdown(report), results=journal.parent)
     print(live_overview(report), end="")
+    if spend is not None:
+        print(f"Journal computed cost · ${spend.computed_usd:.6f}")
+    if stop:
+        print(f"{stop} Journal saved for resume.", file=sys.stderr)
+        raise SystemExit(1)
 
 
 def _audit(args, parser):
@@ -236,6 +283,7 @@ def main() -> None:
     live.add_argument("--estimate-only", action="store_true")
     live.add_argument("--input-price-per-million", type=float)
     live.add_argument("--output-price-per-million", type=float)
+    live.add_argument("--max-cost", type=float, help="Stop admitting live trials beyond this computed USD budget")
     live.add_argument("--calibrate-from", type=Path)
     live.add_argument("--calibration-reference", type=Path)
     audit = modes.add_parser("audit-pilot")
