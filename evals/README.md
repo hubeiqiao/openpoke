@@ -3,9 +3,8 @@
 Run from the worktree root with the assignment virtualenv.
 
 ```sh
-export PATH=/opt/homebrew/opt/node@22/bin:$PATH
-/Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python -m pytest tests -q
-/Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python -m evals.run offline
+python -m pytest tests -q
+python -m evals.run offline
 ```
 
 - `tests/conftest.py` redirects persistent state to pytest temporary directories
@@ -48,8 +47,7 @@ no lexical evidence. Preferred cases include a synthetic mailbox with a target
 thread and expected answer. Ambiguous cases include one scripted clarification.
 
 ```sh
-export PATH=/opt/homebrew/opt/node@22/bin:$PATH
-openpoke_python=/Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python
+openpoke_python=python
 "$openpoke_python" -m evals.run offline --experiments
 "$openpoke_python" -m evals.run live --model anthropic/claude-haiku-5.5 \
   --cases pilot --versions upstream,last8,fix --sizes 10,500 --runs 1 --dry-run \
@@ -104,8 +102,7 @@ of the correct thread and an answer supported by the fixture. Draft outcomes
 require an actual completion from a newly created agent.
 
 ```sh
-export PATH=/opt/homebrew/opt/node@22/bin:$PATH
-openpoke_python=/Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python
+openpoke_python=python
 pilot=evals/results/live-provider-1be55a8.json
 reference=evals/results/live-dry-23a2f51.json
 "$openpoke_python" -m evals.run audit-pilot "$pilot" \
