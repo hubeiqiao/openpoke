@@ -158,6 +158,7 @@ def test_only_a_successful_retry_of_the_failed_call_recovers_execution(upstream,
     else:
         assert error["error"] in result.error
         assert error["error"] in result.response
+        assert result.response.endswith("Agent response: Done.")
     responses = [
         payload for tag, _, payload in upstream.logs.iter_entries(result.agent_name)
         if tag == "tool_response"

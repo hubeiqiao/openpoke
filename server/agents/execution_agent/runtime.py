@@ -142,7 +142,8 @@ class ExecutionAgentRuntime:
                     f"{tool_name}: {detail}"
                     for (tool_name, _), detail in unresolved_errors.items()
                 )
-                final_response = f"Failed to complete task: {error}"
+                # Keep the agent's own account, but never let it read as a clean success.
+                final_response = f"Failed to complete task: {error}\n\nAgent response: {final_response}"
             self.agent.record_response(final_response)
 
             return ExecutionResult(
