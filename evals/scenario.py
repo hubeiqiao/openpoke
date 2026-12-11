@@ -32,6 +32,19 @@ def _contains(text: str, phrase: str) -> bool:
     return bool(phrase) and f" {_normalize(phrase)} " in f" {text} "
 
 
+_REMINDER_STOP = frozenset("""a an the my to for of on reminder reminders pause resume turn off
+    on set update change please remind me about""".split())
+
+
+def _closest_reminders(records, phrase: str):
+    terms = set(_normalize(phrase).split()) - _REMINDER_STOP
+    scored = [(len(terms & set(_normalize(row.payload).split())), row) for row in records]
+    best = max((score for score, _ in scored), default=0)
+    if best == 0:
+        return []
+    return [row for score, row in scored if score == best]
+
+
 def _mailbox_match(threads: list[dict], query: str) -> dict | None:
     exact = [thread for thread in threads if query.strip() == thread["id"]]
     if exact:
@@ -87,7 +100,9 @@ class ScriptedExecutor:
             phrase = command.get("reminder")
             status = command.get("status")
             records = self.lab.triggers.list_triggers(agent_name=agent)
-            matches = [row for row in records if isinstance(phrase, str) and _matches(phrase, row.payload)]
+            # Resolve like a real execution agent: it lists only its own reminders and picks the
+            # single closest one, so exact wording copied from the roster earns no advantage.
+            matches = _closest_reminders(records, phrase) if isinstance(phrase, str) else []
             if len(matches) == 1 and status in ("active", "paused"):
                 updated = self.lab.triggers.update_trigger(matches[0].id, agent_name=agent, status=status)
                 if updated is not None:

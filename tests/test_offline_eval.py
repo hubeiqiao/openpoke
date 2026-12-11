@@ -50,3 +50,13 @@ def test_ottawa_paraphrase_depends_on_purpose_when_no_name_words_overlap():
         "reminders": [],
     }
     assert name not in evidence_first(names_only, case["request"], [], 4, 2048)
+
+
+def test_stub_executor_resolves_paraphrased_reminder_like_a_real_agent():
+    from types import SimpleNamespace
+    from evals.scenario import _closest_reminders
+
+    rows = [SimpleNamespace(id=1, payload="Pay mahjong club dues"),
+            SimpleNamespace(id=2, payload="Renew library card")]
+    assert [r.id for r in _closest_reminders(rows, "mahjong dues payment")] == [1]
+    assert _closest_reminders(rows, "dentist") == []
