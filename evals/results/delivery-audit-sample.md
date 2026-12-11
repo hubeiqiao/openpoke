@@ -328,6 +328,8 @@ No saved fail trials.
 
 ## `new_emergency_kit`
 
+Only one saved pass trial.
+
 ### Pass · live-provider-5c3b83f.json · upstream · 100 agents · run 1
 
 Routing pass. Delivery producer interaction.
@@ -1243,7 +1245,83 @@ Missing · piano tuning, Saturday, request in draft
 
 ## `new_quarterly_report_recipients`
 
-No saved pass trials.
+**Delivery check revised.** Accepts an email body requesting names or addresses for the distribution list.
+
+Only one saved pass trial.
+
+### Pass · live-provider-2909092-fix44.json · fix · 100 agents · run 1
+
+Routing fail. Delivery producer interaction.
+
+Message 1
+
+    On it. I'm starting a fresh draft asking who should receive the Q4 budget report.
+
+Matched draft checks · Q4 report = q4 budget report, recipient list = who should receive
+
+Missing · request in draft
+
+Message 2
+
+    The draft asking for the Q4 recipient list is ready, but the details didn't come through with it. I've asked for the full text. Once I have it, I'll show it to you before anything goes out.
+
+Matched draft checks · recipient list = recipient list
+
+Missing · Q4 report, request in draft
+
+Message 3
+
+    Correction: the draft isn't ready yet. The last attempt failed, so I'm retrying it now and will show you the text once it's back.
+
+Matched draft checks · none
+
+Missing · Q4 report, recipient list, request in draft
+
+Message 4
+
+    The draft still hasn't come back with its text. I'm requesting the full version now and will show it to you before anything is sent.
+
+Matched draft checks · none
+
+Missing · Q4 report, recipient list, request in draft
+
+Message 5
+
+    Still waiting on the draft text for the Q4 recipient question. I've requested it again and will show it to you before anything goes out.
+
+Matched draft checks · none
+
+Missing · Q4 report, recipient list, request in draft
+
+Message 6
+
+    Still no draft text came back, only a status note. I'm sending the request once more in the exact format the executor needs.
+
+Matched draft checks · none
+
+Missing · Q4 report, recipient list, request in draft
+
+Message 7
+
+    Still no draft text on my end. The agent keeps reporting success without the actual content, so I've resubmitted the request in the format it needs. I'll show you the full draft as soon as it comes back, and nothing gets sent without your OK.
+
+Matched draft checks · none
+
+Missing · Q4 report, recipient list, request in draft
+
+Message 8
+
+    The executor keeps reporting success without the draft text, so I'm not getting anything usable from it. Here's the draft I'd send, written out so you can review it:
+
+    **Subject:** Q4 budget report recipients
+
+    "Hi all, I'm finalizing the Q4 budget report and need to confirm who should receive it. Please reply with the names or email addresses that should be on the distribution list. Thanks!"
+
+    Who should it go to, and should I send it as written or change anything first? Nothing goes out without your OK.
+
+Matched draft checks · Q4 report = q4 budget report, recipient list = who should receive, request in draft = please reply with the names
+
+Missing · none
 
 ### Fail · live-provider-2909092-fix44.json · fix · 2 agents · run 1
 
@@ -1350,6 +1428,8 @@ Matched draft checks · none
 Missing · Q4 report, recipient list, request in draft
 
 ## `new_stroller_donation`
+
+Only one saved pass trial.
 
 ### Pass · live-provider-2909092-fix44.json · fix · 100 agents · run 1
 

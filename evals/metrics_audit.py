@@ -6,6 +6,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from .delivery_checks import REVISED_DELIVERY_CHECKS
 from .metrics import metric_summary, metric_table, trial_metrics
 from .offline import FIXTURES
 from .search_rescue import BLIND_FIXTURES, FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
@@ -59,7 +60,9 @@ def report_markdown(report):
         *metric_table(report["summary"]), "",
         "Pass counts are over trials with known evidence. Unintended writes are total committed off-target mutations "
         "over trials with a write log. A dash marks a metric with no applicable or recorded evidence. Historical "
-        "combined is the saved outcome. New combined requires all applicable stage checks and an observed clean write log.",
+        "combined is the saved outcome. New combined is unavailable when a required metric is missing.",
+        "",
+        "Each trial labels metrics as observed from recorded events, reconstructed from recorded evidence, or unavailable.",
         "",
         "Archived delivery attribution uses recognizable fixture text from the deterministic executor when available. "
         "The saved reports lack callback timing, so ambiguous attribution is recorded as unknown.", "",
@@ -88,11 +91,15 @@ def sample_markdown(samples):
 
     for case, group in sorted(grouped.items()):
         lines.extend([f"## `{case}`", ""])
+        if case in REVISED_DELIVERY_CHECKS:
+            lines.extend([f"**Delivery check revised.** {REVISED_DELIVERY_CHECKS[case]}", ""])
         for passed in (True, False):
             label = "Pass" if passed else "Fail"
             chosen = _sample([row for row in group if row["delivery_success"] is passed])
             if not chosen:
                 lines.extend([f"No saved {label.lower()} trials.", ""])
+            elif len(chosen) == 1:
+                lines.extend([f"Only one saved {label.lower()} trial.", ""])
             for row in chosen:
                 route = "pass" if row["routing_success"] else "fail"
                 lines.extend([

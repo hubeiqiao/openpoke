@@ -52,6 +52,8 @@ def test_new_task_delivery_is_independent_from_the_route_and_stub(monkeypatch, r
     assert row["delivery_producer"] == producer
     assert row["unintended_writes"] == 0
     assert row["combined_success"] is (delivered and mode != "reuse")
+    assert row["metric_provenance"]["unintended_writes"] == "observed"
+    assert row["metric_provenance"]["delivery_success"] == "reconstructed"
 
 
 def test_successful_off_target_writes_count_even_after_reversal(monkeypatch):
@@ -116,6 +118,16 @@ def test_saved_metrics_audit_keeps_missing_telemetry_unknown(tmp_path, monkeypat
     assert decision["delivery_producer"] == "unknown"
     assert decision["retrieval_success"] is None and decision["unintended_writes"] is None
     assert decision["combined_success"] is None and decision["outcome"] is True
+    assert decision["metric_provenance"] == {
+        "retrieval_success": "unavailable",
+        "routing_success": "observed",
+        "execution_success": "reconstructed",
+        "delivery_success": "reconstructed",
+        "delivery_producer": "unavailable",
+        "unintended_writes": "unavailable",
+        "combined_success": "unavailable",
+        "outcome": "observed",
+    }
     assert "new_piano_tuning" in sample.read_text()
     assert "Saturday appointment" in sample.read_text() and "piano tuning" in sample.read_text()
 
@@ -129,3 +141,38 @@ def test_reminder_delivery_accepts_plain_language_confirmations(case_id, reply):
 
     case = fixture(case_id)
     assert delivery_evidence(case, case["expected"], [reply])["success"]
+
+
+def test_combined_is_unavailable_with_missing_write_log_even_on_known_routing_failure():
+    from evals.metrics import metric_summary, metric_table, trial_metrics
+
+    case = fixture("new_piano_tuning")
+    trial = {
+        "version": "fix", "task_type": "new_task", "routing": False, "outcome": False,
+        "final_user_visible_messages": ["I’ll draft that."], "audit": [{"executions": []}],
+    }
+    trial.update(trial_metrics(case, trial))
+    assert trial["routing_success"] is False and trial["delivery_success"] is False
+    assert trial["combined_success"] is None
+    assert "| unavailable |" in "\n".join(metric_table(metric_summary([trial])))
+
+
+@pytest.mark.parametrize(("case_id", "size", "run", "passed"), [
+    ("new_quarterly_report_recipients", 100, 1, True),
+    ("new_quarterly_report_recipients", 10, 2, False),
+    ("new_emergency_kit", 10, 2, False),
+])
+def test_reviewed_fix44_messages_grade_delivery(case_id, size, run, passed):
+    from evals.metrics import delivery_evidence
+
+    case = fixture(case_id)
+    saved = FIXTURES.parents[1] / "results" / "live-provider-2909092-fix44.json"
+    [trial] = [
+        row for row in json.loads(saved.read_text(encoding="utf-8"))["trials"]
+        if (row["case_id"], row["size"], row["run"]) == (case_id, size, run)
+    ]
+    evidence = delivery_evidence(case, case["expected"], trial["final_user_visible_messages"])
+    assert evidence["success"] is passed
+    if case_id == "new_emergency_kit":
+        assert "water quantity" in evidence["messages"][-1]["groups"]
+        assert "food quantity" in evidence["messages"][-1]["missing"]

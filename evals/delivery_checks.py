@@ -9,6 +9,9 @@ DIRECT_REQUEST = (
     r"how much (?:would|do|is)|(?:can|could) i (?:book|donate)|we d love your help"
 )
 QUANTITY = r"(?:\d+(?: \d+)?|one|two|three|four|five|six|eight|nine|ten|twelve|eighteen|twenty(?: four)?)"
+REVISED_DELIVERY_CHECKS = {
+    "new_quarterly_report_recipients": "Accepts an email body requesting names or addresses for the distribution list.",
+}
 
 DRAFTS = {
     "new_piano_tuning": {
@@ -51,7 +54,7 @@ DRAFTS = {
     "new_quarterly_report_recipients": {
         "Q4 report": r"q ?4 (?:budget )?report|fourth quarter (?:budget )?report",
         "recipient list": r"recipient list|distribution list|who .*?(?:should|needs? to) (?:receive|get|be copied)|who .*?send",
-        "request in draft": DIRECT_REQUEST,
+        "request in draft": DIRECT_REQUEST + r"|please reply with (?:the )?(?:names|email addresses|recipients)",
     },
 }
 

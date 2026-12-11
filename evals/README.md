@@ -126,6 +126,8 @@ applicable checks, the expected final reminder state, and zero unintended
 writes. The sandbox logs committed SQLite mutations, including later-reversed
 writes. A new-agent task has no retrieval target. Old artifacts without shown
 rosters, search pages or write logs report missing evidence as unknown.
+Each regraded trial labels metrics as observed, reconstructed, or unavailable.
+Combined success is unavailable when any required metric is unavailable.
 Delivery producer is based on callback content available when the user reply
 was recorded. Archived producer attribution uses the original fixed executor
 text when recognizable and otherwise reports unknown if the source is unclear.

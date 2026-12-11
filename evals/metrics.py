@@ -168,11 +168,26 @@ def trial_metrics(case, row, *, historical_expected=None):
     if target_for(case) is not None:
         conditions.append(retrieval)
     conditions.extend(row[turn]["reminder_state_matches"] for turn in ("initial", "follow_up") if row.get(turn))
+    producer = _producer(case, rubric, replies, deliveries[-1], final_audit, historical_expected) if delivered else None
+    combined = None if None in conditions else all(conditions)
+    observed = {
+        "retrieval_success": retrieval, "routing_success": routing,
+        "unintended_writes": writes, "outcome": row.get("outcome"),
+    }
+    reconstructed = {
+        "execution_success": executed, "delivery_success": delivered,
+        "delivery_producer": None if producer == "unknown" else producer, "combined_success": combined,
+    }
     return {
         "retrieval_success": retrieval, "routing_success": routing,
         "execution_success": executed, "delivery_success": delivered,
-        "delivery_producer": _producer(case, rubric, replies, deliveries[-1], final_audit, historical_expected) if delivered else None,
-        "delivery_evidence": deliveries, "unintended_writes": writes, "combined_success": _combine(conditions),
+        "delivery_producer": producer,
+        "delivery_evidence": deliveries, "unintended_writes": writes, "combined_success": combined,
+        "metric_provenance": {
+            name: origin if value is not None else "unavailable"
+            for origin, values in (("observed", observed), ("reconstructed", reconstructed))
+            for name, value in values.items()
+        },
     }
 
 
@@ -201,6 +216,8 @@ def metric_table(summary):
     for row in summary:
         def format_stat(name, total="passed"):
             value = row[name]
+            if name == "combined_success" and not value["known"]:
+                return "unavailable"
             return f"{value[total]}/{value['known']}" if value["known"] else "—"
 
         cells = [row["version"], row["task_type"], str(row["trials"])]
