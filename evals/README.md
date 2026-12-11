@@ -7,6 +7,10 @@ python -m pytest tests -q
 python -m evals.run offline
 ```
 
+The offline suite reports **151 passed, 6 xfailed**. To build the local results
+page from the saved evidence, run `python scripts/build_report.py` and open
+`site-local/index.html`. Both generated files stay outside version control.
+
 - `tests/conftest.py` redirects persistent state to pytest temporary directories
   and stubs startup, settings and external clients.
 - `tests/test_routing_runtime.py` scripts model turns through the real
@@ -87,17 +91,27 @@ are USD per million tokens. The commands above use OpenRouter's listed price for
 
 ## Saved Haiku runs and calibrated estimates
 
-Committed live runs: the first pilot (`live-provider-1be55a8.*`), the main 1,584-trial run
-(`live-provider-5c3b83f.*`), the 13-case stub rerun (`live-provider-cae7e88.*`), the fix rerun on the final
-code (`live-provider-2909092-fix44.*`), and the search-rescue runs. The main run predates three post-review
-fixes: search capped at 32 results, a second matching reminder per agent hidden, and a corrected retry still
-reported as failed.
+Start with the [main 1,584-trial comparison](results/live-provider-5c3b83f.md),
+the frozen [Stage 1 search decision](results/reformulation-decision-ccd1b8e.md),
+and the frozen [Stage 2 fix-only regression screen](results/stage2-fix-ccd1b8e.md).
+In the main run, early reminder changes on ambiguous requests fell from 52/132
+to 5/132, and correct routes increased from 220/528 to 498/528. That comparison
+predates the search pagination, multiple-reminder excerpts and corrected-retry
+fixes. The later `2909092` fix-only rerun reported 471/528 on the legacy
+scripted outcome check. That grade could credit a stub's success without
+showing that the user received the result. [Interim report](results/live-provider-2909092-fix44.md)
 
 The `a66caa488aa5-UNFROZEN.jsonl` journal records 269 trials (upstream 96, fix 96,
 fix_reform 77, and no safeguard trials). The runner used a mutable working
 directory, so we cannot guarantee a single source snapshot. We excluded the
 stopped run from reported results and reran it from a frozen checkout. Cost is
 computed from tokens ($2.64); the provider reported $0.
+
+Total recorded spend is **$23.19 computed from tokens**, at $0.10/M input and
+$0.50/M output. Earlier spend was $21.51, from eight completed provider
+reports ($18.87 before adding the unfrozen run) and the unfrozen journal
+($2.64). The two frozen reports add $1.03 and $0.65. Totals use unrounded
+costs. Dry runs and regrades add no spend. The provider-reported total is $0.
 
 The first provider artifacts, `live-provider-1be55a8.json` and `.md`, are
 retained as recorded from fixture v2. Their turn grades and dispatch events
@@ -123,13 +137,16 @@ adds stage metrics to a separate report. Pass `--sample /tmp/delivery-sample.md`
 to inspect up to two delivery passes and two failures per new-task case.
 Each sample includes the visible replies and the checks they matched.
 
-Live trial rows retain `outcome` as the legacy combined grade. The independent
-metrics distinguish retrieval, accepted routing, successful execution, visible
-delivery, and unintended reminder writes. New combined success requires the
-applicable checks, the expected final reminder state, and zero unintended
-writes. The sandbox logs committed SQLite mutations, including later-reversed
-writes. A new-agent task has no retrieval target. Old artifacts without shown
-rosters, search pages or write logs report missing evidence as unknown.
+Live trial rows retain `outcome` as the legacy grade. The independent metrics
+distinguish retrieval, routing, execution, user-visible delivery, appropriate
+and unnecessary clarification, unintended reminder writes, and combined
+success. The c13 grader requires a delivered draft body, and a reminder
+confirmation must identify the changed target and agree with SQLite. Combined
+success requires runtime completion, applicable task checks, the expected
+final reminder state and zero unintended writes. The sandbox logs committed
+SQLite mutations, including repeat or reversed transitions on the target.
+A new-agent task has no retrieval target. Old artifacts without shown rosters,
+search pages or write logs carry unavailable metrics. [Grading audit](results/grading-fixes-c13.md)
 
 `python -m evals.executor_comparability` feeds archived scripted executor
 outputs into the current delivery grader. It passes 2/11 at `2909092` and
@@ -219,11 +236,24 @@ reminders. Paraphrases can require confirmation even after retrieval finds the
 right owner. A callback without a linked user turn also requires confirmation.
 The ordinary fix and reformulation variants provide comparisons with the guard disabled.
 
-The overlap guard rejects correct paraphrased reminders in the rescue fixtures
-and can accept literal decoys. Both the guard and query reformulation are off
-by default in production. Run `python -m evals.guard_audit --check` to probe
-the real write tool offline. The check exits nonzero on a blocked correct
-target or an accepted wrong reminder.
+The overlap guard allowed 0/16 correct writes and 9/21 wrong writes. It stays
+off in production. The strict xfails record the known behavior. Keyword overlap
+can retrieve candidates but cannot authorize a write. Run
+`python -m evals.guard_audit --check` to probe the real write tool offline. The
+check exits nonzero on a blocked correct target or an accepted wrong reminder.
+[Guard audit](results/guard-audit-1e31be7.md)
+
+The pre-registered rule keeps `REFORMULATE_SEARCH` off. Correct updates rose
+by 8/48 held-out and 6/36 blind, and unintended writes did not rise. Held-out
+unnecessary clarification rose by six against a limit of two. The blind cohort
+has six scenarios. The retained fix still made off-target writes for the
+aquarium and perennials lookalikes. Confirmation bound to one reminder is an
+open problem. [Decision record and cohort table](results/reformulation-decision-ccd1b8e.md)
+
+Stage 2 screened the retained fix in 176 trials. It recorded 172 correct routes,
+175 successful executions, 164 deliveries, 44 appropriate clarifications, one
+unnecessary clarification, zero unintended writes and 160 combined successes.
+[Stage 2 summary](results/stage2-fix-ccd1b8e.md)
 
 ## Trial checkpoints and workers
 
@@ -237,6 +267,10 @@ Resume requires the same SHA, model, mode, case, version, roster size, run
 number, and content fingerprints. Uncommitted source or fixture edits
 invalidate affected rows. Journals written before fingerprinting remain
 readable. A partial final line from an interruption is discarded on resume.
+
+The interaction runtime now reserves two calls during search paging, for a
+dispatch and a reply (`996917e`). Each new callback still starts an independent
+eight-call budget. [Interaction runtime](../server/agents/interaction_agent/runtime.py)
 
 `--jobs 4` runs up to four trials in isolated worker processes. Each parallel
 trial has its own imports, roster, SQLite database and event loop. Final

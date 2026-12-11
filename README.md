@@ -1,6 +1,6 @@
 # OpenPoke 🌴
 
-> **Take-home fork:** this branch fixes execution agent overload. Start with [SUBMISSION.md](SUBMISSION.md).
+> **Take-home fork:** this branch bounds the execution-agent roster and shows who owns matching reminders. See the [submission](SUBMISSION.md), [frozen search decision](evals/results/reformulation-decision-ccd1b8e.md) and [final regression screen](evals/results/stage2-fix-ccd1b8e.md).
 
 OpenPoke is a simplified, open-source take on [Interaction Company’s](https://interaction.co/about) [Poke](https://poke.com/) assistant—built to show how a multi-agent orchestration stack can feel genuinely useful. It keeps the handful of things Poke is great at (email triage, reminders, and persistent agents) while staying easy to spin up locally.
 
