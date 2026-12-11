@@ -144,6 +144,33 @@ def test_matching_reminder_lookup_is_bounded_by_distinct_owners_and_read_only(up
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("surface", ["roster", "search"])
+def test_one_agent_exposes_all_matching_reminder_count_and_two_excerpts(upstream, surface):
+    name = "Family calendar"
+    upstream.roster.create(name, "Keep the family calendar up to date.")
+    shared = "Dentist appointment " + "with a long shared description " * 10
+    for doctor in ("Kim", "Lee"):
+        upstream.triggers.create_trigger(agent_name=name, payload=f"{shared}Dr. {doctor}")
+    upstream.triggers.create_trigger(agent_name=name, payload="Dentist with Dr. Shah", status="completed")
+
+    if surface == "roster":
+        [message] = upstream.interaction.prepare_message_with_history("Pause my dentist reminder.", "")
+        block, nodes = extract_roster(message["content"])
+        assert len(block.encode("utf-8")) <= 2048
+        agents = [node.attrib for node in nodes.findall("agent")]
+    else:
+        result = upstream.tools.handle_tool_call("search_agents", {"query": "dentist"})
+        assert result.success
+        assert len(json.dumps(result.payload).encode("utf-8")) <= 1024
+        agents = result.payload["agents"]
+
+    [owner] = agents
+    assert owner["name"] == name
+    assert str(owner.get("matching_reminders")) == "2"
+    assert "Dr. Kim" in owner["reminder"]
+    assert "Dr. Lee" in owner["other_reminder"]
+
+
 def test_recent_dispatch_breaks_a_lexical_tie(upstream):
     upstream.roster.create("Ottawa lease", "Check the apartment application.")
     upstream.roster.create("Ottawa condo", "Check the apartment application.")

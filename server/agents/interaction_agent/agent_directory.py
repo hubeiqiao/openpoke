@@ -9,6 +9,7 @@ from ..agent_ranking import (
     keywords,
     preview,
     rank_agents,
+    reminder_fields,
     render_candidates,
 )
 from ...services.execution import get_agent_roster
@@ -87,18 +88,30 @@ def search_agents(query: str, limit: int = 5, cursor: str | None = None) -> dict
     candidates_by_name = {
         candidate.entry.name: candidate for candidate in matches[first_offset:offset]
     }
-    for index, handle in enumerate(results):
-        candidate = candidates_by_name[handle["name"]]
-        details = dict(handle)
+    candidates = [candidates_by_name[handle["name"]] for handle in results]
+
+    def add_fields(index, details):
+        proposed = [*results[:index], {**results[index], **details}, *results[index + 1:]]
+        if not fits(proposed, offset):
+            return False
+        results[index] = proposed[index]
+        return True
+
+    reminders = [(index, candidate.reminder) for index, candidate in enumerate(candidates) if candidate.reminder]
+    for index, match in reminders:
+        add_fields(index, reminder_fields(match))
+    for index, match in sorted(reminders, key=lambda item: item[1].other_payload is None):
+        for excerpt_limit in (100, 64, 32):
+            if add_fields(index, reminder_fields(match, excerpt_limit)):
+                break
+
+    for index, candidate in enumerate(candidates):
+        details = {}
         if candidate.entry.ambiguous:
             details["history"] = "ambiguous"
         if len(candidate.entry.name) > 64:
             details["display"] = preview(candidate.entry.name, 64)
         if candidate.entry.purpose:
             details["purpose"] = preview(candidate.entry.purpose, 64)
-        if candidate.reminder:
-            details["reminder"] = preview(candidate.reminder, 100)
-        proposed = [*results[:index], details, *results[index + 1:]]
-        if fits(proposed, offset):
-            results = proposed
+        add_fields(index, details)
     return page(results, offset)

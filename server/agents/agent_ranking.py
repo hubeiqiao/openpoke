@@ -17,11 +17,13 @@ class ReminderMatch(NamedTuple):
     owner: str
     payload: str
     score: int
+    matching_reminders: int = 1
+    other_payload: str | None = None
 
 
 class Candidate(NamedTuple):
     entry: Entry
-    reminder: str = ""
+    reminder: ReminderMatch | None = None
     sender: bool = False
     matched: bool = False
 
@@ -77,7 +79,7 @@ def rank_agents(
             index,
         )
         scored.append((score, Candidate(
-            entry, reminder.payload if reminder else "", sender,
+            entry, reminder, sender,
             bool(reminder or lexical or exact_match),
         )))
     scored.sort(key=lambda item: item[0], reverse=True)
@@ -89,12 +91,30 @@ def preview(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+def reminder_excerpt(text: str, limit: int) -> str:
+    """Retain both ends so details such as names at the end remain visible."""
+    text = INVALID_XML.sub("\ufffd", text)
+    if len(text) <= limit:
+        return text
+    head = limit // 2
+    return text[:head] + "…" + text[-(limit - head - 1):]
+
+
+def reminder_fields(match: ReminderMatch, limit: int | None = None) -> dict[str, str | int]:
+    fields: dict[str, str | int] = {"matching_reminders": match.matching_reminders}
+    if limit is not None:
+        fields["reminder"] = reminder_excerpt(match.payload, limit)
+        if match.other_payload is not None:
+            fields["other_reminder"] = reminder_excerpt(match.other_payload, limit)
+    return fields
+
+
 def _attribute(text: str) -> str:
     return escape(text, quote=True).replace("\n", "&#10;").replace("\r", "&#13;").replace("\t", "&#9;")
 
 
-def _row(fields: dict[str, str]) -> str:
-    attributes = " ".join(f'{key}="{_attribute(value)}"' for key, value in fields.items())
+def _row(fields: dict[str, str | int]) -> str:
+    attributes = " ".join(f'{key}="{_attribute(str(value))}"' for key, value in fields.items())
     return f"<agent {attributes} />"
 
 
@@ -103,7 +123,7 @@ def render_candidates(
 ) -> tuple[str, list[str]]:
     """Return the complete XML block and the exact handles it contains."""
     rows: list[str] = []
-    selected: list[tuple[Candidate, dict[str, str]]] = []
+    selected: list[tuple[Candidate, dict[str, str | int]]] = []
 
     def block(parts: list[str]) -> str:
         omitted = len(ranked) - len(parts)
@@ -125,7 +145,7 @@ def render_candidates(
         entry = candidate.entry
         if INVALID_XML.search(entry.name):
             continue
-        fields = {"name": entry.name}
+        fields: dict[str, str | int] = {"name": entry.name}
         if entry.ambiguous:
             fields["history"] = "ambiguous"
         if candidate.sender:
@@ -135,26 +155,30 @@ def render_candidates(
             rows.append(row)
             selected.append((candidate, fields))
 
-    def add_field(index: int, key: str, value: str) -> bool:
+    def add_fields(index: int, details: dict[str, str | int]) -> bool:
         _, fields = selected[index]
-        row = _row({**fields, key: value})
+        row = _row({**fields, **details})
         if fits([*rows[:index], row, *rows[index + 1:]]):
-            fields[key] = value
+            fields.update(details)
             rows[index] = row
             return True
         return False
 
-    # Preserve exact handles first, then show the strongest evidence within the byte budget.
-    for index, (candidate, _) in enumerate(selected):
-        if candidate.reminder:
-            add_field(index, "reminder", preview(candidate.reminder, 120))
+    # Account for all counts first and prioritize paired excerpts to show ambiguity.
+    matches = [(index, candidate.reminder) for index, (candidate, _) in enumerate(selected) if candidate.reminder]
+    for index, match in matches:
+        add_fields(index, reminder_fields(match))
+    for index, match in sorted(matches, key=lambda item: item[1].other_payload is None):
+        for excerpt_limit in (120, 64, 32):
+            if add_fields(index, reminder_fields(match, excerpt_limit)):
+                break
     for index, (candidate, _) in enumerate(selected):
         entry = candidate.entry
         if len(entry.name) > 64:
             for display_limit in (64, 32, 16):
-                if add_field(index, "display", preview(entry.name, display_limit)):
+                if add_fields(index, {"display": preview(entry.name, display_limit)}):
                     break
         if entry.purpose:
-            add_field(index, "purpose", preview(entry.purpose, 64))
+            add_fields(index, {"purpose": preview(entry.purpose, 64)})
 
     return block(rows), [candidate.entry.name for candidate, _ in selected]

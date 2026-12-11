@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ...logging_config import logger
-from ...agents.agent_ranking import ReminderMatch, keywords
+from ...agents.agent_ranking import ReminderMatch, keywords, reminder_excerpt
 from .models import TriggerRecord
 from .utils import to_storage_timestamp, utc_now
 
@@ -111,16 +111,18 @@ class TriggerStore:
             return []
         sql = """
             WITH scored AS (
-                SELECT id, agent_name, substr(payload, 1, 120) AS excerpt,
+                SELECT id, agent_name, reminder_excerpt(payload) AS excerpt,
                        keyword_score(substr(payload, 1, 4096)) AS score
                 FROM triggers WHERE status IN ('active', 'paused')
             ), by_owner AS (
-                SELECT *, row_number() OVER (
-                    PARTITION BY agent_name ORDER BY score DESC, id
-                ) AS rank
+                SELECT *, row_number() OVER ranking AS rank,
+                       count(*) OVER (PARTITION BY agent_name) AS matching_reminders,
+                       lead(excerpt) OVER ranking AS other_excerpt
                 FROM scored WHERE score > 0
+                WINDOW ranking AS (PARTITION BY agent_name ORDER BY score DESC, id)
             )
-            SELECT agent_name, excerpt, score FROM by_owner WHERE rank = 1
+            SELECT agent_name, excerpt, score, matching_reminders, other_excerpt
+            FROM by_owner WHERE rank = 1
             ORDER BY score DESC, id LIMIT ?
         """
         with self._lock, closing(self._connect()) as conn:
@@ -128,6 +130,7 @@ class TriggerStore:
                 "keyword_score", 1, lambda text: len(terms & keywords(text)),
                 deterministic=True,
             )
+            conn.create_function("reminder_excerpt", 1, lambda text: reminder_excerpt(text, 120), deterministic=True)
             # SQLite uses a negative LIMIT to return all rows.
             return [ReminderMatch(*row) for row in conn.execute(sql, (-1 if all_owners else 32,))]
 
