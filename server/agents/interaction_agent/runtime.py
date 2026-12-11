@@ -2,10 +2,12 @@
 
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional
 
+from ..agent_ranking import RecentContext
+from ..dispatch import Dispatch, DispatchEvent
 from .agent import build_system_prompt, prepare_message_with_history
-from .tools import ToolResult, get_tool_schemas, handle_tool_call
+from .tools import DISPATCH_ACTIONS, ToolResult, get_tool_schemas, handle_tool_call
 from ...config import get_settings
 from ...services.conversation import get_conversation_log, get_working_memory_log
 from ...openrouter_client import request_chat_completion
@@ -20,6 +22,9 @@ class InteractionResult:
     response: str
     error: Optional[str] = None
     execution_agents_used: int = 0
+    dispatch_events: list[DispatchEvent] = field(default_factory=list)
+    agent_searches: int = 0
+    routing_context_bytes: int = 0
 
 
 @dataclass
@@ -37,8 +42,8 @@ class _LoopSummary:
 
     last_assistant_text: str = ""
     user_messages: List[str] = field(default_factory=list)
-    tool_names: List[str] = field(default_factory=list)
-    execution_agents: Set[str] = field(default_factory=set)
+    agent_searches: int = 0
+    routing_context_bytes: int = 0
 
 
 class InteractionAgentRuntime:
@@ -65,17 +70,21 @@ class InteractionAgentRuntime:
     async def execute(self, user_message: str) -> InteractionResult:
         """Handle a user-authored message."""
 
+        events: list[DispatchEvent] = []
+        summary = _LoopSummary()
         try:
             transcript_before = self._load_conversation_transcript()
+            previous_user = self.conversation_log.last_user_message()
             self.conversation_log.record_user_message(user_message)
 
             system_prompt = build_system_prompt()
             messages = prepare_message_with_history(
-                user_message, transcript_before, message_type="user"
+                user_message, transcript_before, message_type="user",
+                recent_context=RecentContext(previous_user),
             )
 
             logger.info("Processing user message through interaction agent")
-            summary = await self._run_interaction_loop(system_prompt, messages)
+            await self._run_interaction_loop(system_prompt, messages, events, summary)
 
             final_response = self._finalize_response(summary)
 
@@ -85,7 +94,12 @@ class InteractionAgentRuntime:
             return InteractionResult(
                 success=True,
                 response=final_response,
-                execution_agents_used=len(summary.execution_agents),
+                execution_agents_used=len({
+                    event.agent_name for event in events if event.stage == "submitted"
+                }),
+                dispatch_events=events,
+                agent_searches=summary.agent_searches,
+                routing_context_bytes=summary.routing_context_bytes,
             )
 
         except Exception as exc:
@@ -94,23 +108,32 @@ class InteractionAgentRuntime:
                 success=False,
                 response="",
                 error=str(exc),
+                dispatch_events=events,
+                agent_searches=summary.agent_searches,
+                routing_context_bytes=summary.routing_context_bytes,
             )
 
     # Handle incoming messages from execution agents and generate appropriate responses
-    async def handle_agent_message(self, agent_message: str) -> InteractionResult:
+    async def handle_agent_message(
+        self, agent_message: str, sender_names: list[str] | None = None
+    ) -> InteractionResult:
         """Process a status update emitted by an execution agent."""
 
+        events: list[DispatchEvent] = []
+        summary = _LoopSummary()
         try:
             transcript_before = self._load_conversation_transcript()
+            previous_user = self.conversation_log.last_user_message()
             self.conversation_log.record_agent_message(agent_message)
 
             system_prompt = build_system_prompt()
             messages = prepare_message_with_history(
-                agent_message, transcript_before, message_type="agent"
+                agent_message, transcript_before, message_type="agent",
+                recent_context=RecentContext(previous_user, tuple(sender_names or ())),
             )
 
             logger.info("Processing execution agent results")
-            summary = await self._run_interaction_loop(system_prompt, messages)
+            await self._run_interaction_loop(system_prompt, messages, events, summary)
 
             final_response = self._finalize_response(summary)
 
@@ -120,7 +143,12 @@ class InteractionAgentRuntime:
             return InteractionResult(
                 success=True,
                 response=final_response,
-                execution_agents_used=len(summary.execution_agents),
+                execution_agents_used=len({
+                    event.agent_name for event in events if event.stage == "submitted"
+                }),
+                dispatch_events=events,
+                agent_searches=summary.agent_searches,
+                routing_context_bytes=summary.routing_context_bytes,
             )
 
         except Exception as exc:
@@ -129,6 +157,9 @@ class InteractionAgentRuntime:
                 success=False,
                 response="",
                 error=str(exc),
+                dispatch_events=events,
+                agent_searches=summary.agent_searches,
+                routing_context_bytes=summary.routing_context_bytes,
             )
 
     # Core interaction loop that handles LLM calls and tool executions until completion
@@ -136,12 +167,18 @@ class InteractionAgentRuntime:
         self,
         system_prompt: str,
         messages: List[Dict[str, Any]],
-    ) -> _LoopSummary:
+        events: list[DispatchEvent],
+        summary: _LoopSummary,
+    ) -> None:
         """Iteratively query the LLM until it issues a final response."""
 
-        summary = _LoopSummary()
-
+        open_tag, close_tag = "<active_agents>", "</active_agents>"
+        _, opening, rest = messages[0]["content"].partition(open_tag)
+        inner, closing, _ = rest.partition(close_tag)
+        roster_bytes = len((opening + inner + closing).encode("utf-8"))
+        search_reply_bytes = 0
         for iteration in range(self.MAX_TOOL_ITERATIONS):
+            summary.routing_context_bytes += roster_bytes + search_reply_bytes
             response = await self._make_llm_call(system_prompt, messages)
             assistant_message = self._extract_assistant_message(response)
 
@@ -164,14 +201,16 @@ class InteractionAgentRuntime:
                 break
 
             for tool_call in parsed_tool_calls:
-                summary.tool_names.append(tool_call.name)
+                if tool_call.name == "search_agents":
+                    summary.agent_searches += 1
 
-                if tool_call.name == "send_message_to_agent":
-                    agent_name = tool_call.arguments.get("agent_name")
-                    if isinstance(agent_name, str) and agent_name:
-                        summary.execution_agents.add(agent_name)
+                dispatch = None
+                if tool_call.name in DISPATCH_ACTIONS:
+                    action, name_key = DISPATCH_ACTIONS[tool_call.name]
+                    name = tool_call.arguments.get(name_key)
+                    dispatch = Dispatch(events, name if isinstance(name, str) else None, action)
 
-                result = self._execute_tool(tool_call)
+                result = self._execute_tool(tool_call, dispatch=dispatch)
 
                 if result.user_message:
                     summary.user_messages.append(result.user_message)
@@ -182,13 +221,13 @@ class InteractionAgentRuntime:
                     "content": self._format_tool_result(tool_call, result),
                 }
                 messages.append(tool_message)
+                if tool_call.name == "search_agents":
+                    search_reply_bytes += len(tool_message["content"].encode("utf-8"))
         else:
             raise RuntimeError("Reached tool iteration limit without final response")
 
         if not summary.user_messages and not summary.last_assistant_text:
             logger.warning("Interaction loop exited without assistant content")
-
-        return summary
 
     # Load conversation history, preferring summarized version if available
     def _load_conversation_transcript(self) -> str:
@@ -284,7 +323,7 @@ class InteractionAgentRuntime:
         return {}, f"unsupported argument type: {type(raw_arguments).__name__}"
 
     # Execute tool calls with error handling and logging, returning standardized results
-    def _execute_tool(self, tool_call: _ToolCall) -> ToolResult:
+    def _execute_tool(self, tool_call: _ToolCall, *, dispatch: Dispatch | None = None) -> ToolResult:
         """Execute a tool call and convert low-level errors into structured results."""
 
         if "__invalid_arguments__" in tool_call.arguments:
@@ -294,7 +333,7 @@ class InteractionAgentRuntime:
 
         try:
             self._log_tool_invocation(tool_call, stage="start")
-            result = handle_tool_call(tool_call.name, tool_call.arguments)
+            result = handle_tool_call(tool_call.name, tool_call.arguments, dispatch=dispatch)
         except Exception as exc:  # pragma: no cover - defensive
             logger.error(
                 "Tool execution crashed",

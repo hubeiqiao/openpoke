@@ -1,11 +1,10 @@
 """Command-line entry point for the deterministic roster evaluation."""
 
 import argparse
-import json
 import subprocess
 from pathlib import Path
 
-from .offline import evaluate, markdown
+from .offline import evaluate, markdown, result_json
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +21,7 @@ def main() -> None:
     table = markdown(report)
     results = ROOT / "evals" / "results"
     results.mkdir(exist_ok=True)
-    for extension, content in (("json", json.dumps(report, indent=2) + "\n"), ("md", table)):
+    for extension, content in (("json", result_json(report)), ("md", table)):
         path = results / f"offline-{sha}.{extension}"
         path.write_text(content, encoding="utf-8")
         print(f"Wrote {path.relative_to(ROOT)}")

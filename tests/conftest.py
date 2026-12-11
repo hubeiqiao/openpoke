@@ -3,7 +3,8 @@
 import importlib
 import socket
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from itertools import count
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
@@ -18,6 +19,7 @@ STATE_MODULES = {
     "services/conversation/summarization/working_memory_log.py",
     "services/execution/log_store.py",
     "services/execution/roster.py",
+    "services/gmail/importance_watcher.py",
     "services/timezone_store.py",
     "services/triggers/__init__.py",
 }
@@ -62,8 +64,23 @@ def upstream(tmp_path, monkeypatch):
     install_stub(
         monkeypatch,
         "server.services.gmail",
+        path=server_root / "services" / "gmail",
         execute_gmail_tool=unexpected_external_call,
         get_active_gmail_user_id=unexpected_external_call,
+    )
+    install_stub(
+        monkeypatch,
+        "server.services.gmail.client",
+        execute_gmail_tool=unexpected_external_call,
+        get_active_gmail_user_id=unexpected_external_call,
+    )
+    install_stub(
+        monkeypatch, "server.services.gmail.importance_classifier",
+        classify_email_importance=unexpected_external_call,
+    )
+    install_stub(
+        monkeypatch, "server.services.gmail.processing", EmailTextCleaner=lambda **kwargs: None,
+        ProcessedEmail=object, parse_gmail_fetch_response=unexpected_external_call,
     )
     install_stub(
         monkeypatch,
@@ -93,9 +110,10 @@ def upstream(tmp_path, monkeypatch):
             interaction = importlib.import_module("server.agents.interaction_agent.runtime")
             execution = importlib.import_module("server.agents.execution_agent.runtime")
             batch = importlib.import_module("server.agents.execution_agent.batch_manager")
+            watcher = importlib.import_module("server.services.gmail.importance_watcher")
 
         from server.agents.interaction_agent import tools
-        from server.services.execution import get_agent_roster, get_execution_agent_logs
+        from server.services.execution import get_agent_roster, get_execution_agent_logs, roster
         from server.services.timezone_store import get_timezone_store
         from server.services.triggers import get_trigger_service, service, store
 
@@ -104,12 +122,17 @@ def upstream(tmp_path, monkeypatch):
 
         monkeypatch.setattr(service, "utc_now", fixed_now)
         monkeypatch.setattr(store, "utc_now", fixed_now)
+        ticks = count()
+        monkeypatch.setattr(
+            roster, "_now", lambda: (fixed_now() + timedelta(seconds=next(ticks))).isoformat()
+        )
         get_timezone_store().set_timezone("America/Toronto")
         yield SimpleNamespace(
             interaction=interaction,
             execution=execution,
             batch=batch,
             tools=tools,
+            watcher=watcher,
             roster=get_agent_roster(),
             logs=get_execution_agent_logs(),
             triggers=get_trigger_service(),
@@ -119,3 +142,40 @@ def upstream(tmp_path, monkeypatch):
         for module_name in list(sys.modules):
             if module_name == "server" or module_name.startswith("server."):
                 del sys.modules[module_name]
+
+
+@pytest.fixture
+def script_model(upstream, monkeypatch):
+    """Feed scripted tool calls and retain prompts and actual tool responses."""
+    import json
+
+    def script(*turns):
+        pending = iter(turns)
+        prompts = []
+        replies = []
+
+        async def reply(**kwargs):
+            messages = kwargs["messages"]
+            prompts.append(messages[0]["content"])
+            tool_replies = {}
+            for message in messages:
+                if message["role"] == "tool":
+                    tool_replies[message["tool_call_id"]] = json.loads(message["content"])
+            turn = next(pending)
+            replies.append(tool_replies)
+            if isinstance(turn, str):
+                message = {"content": turn}
+            else:
+                message = {"tool_calls": [
+                    {"id": f"{len(prompts)}-{index}", "function": {
+                        "name": name,
+                        "arguments": json.dumps(arguments),
+                    }}
+                    for index, (name, arguments) in enumerate(turn)
+                ]}
+            return {"choices": [{"message": message}]}
+
+        monkeypatch.setattr(upstream.interaction, "request_chat_completion", reply)
+        return SimpleNamespace(prompts=prompts, replies=replies)
+
+    return script

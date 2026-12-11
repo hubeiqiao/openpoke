@@ -123,6 +123,13 @@ class ConversationLog:
             if item is not None:
                 yield item
 
+    def last_user_message(self) -> str:
+        message = ""
+        for tag, _, payload in self.iter_entries():
+            if tag == "user_message":
+                message = payload
+        return message
+
     def load_transcript(self) -> str:
         parts: List[str] = []
         for tag, timestamp, payload in self.iter_entries():

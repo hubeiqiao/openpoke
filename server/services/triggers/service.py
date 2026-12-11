@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from ...logging_config import logger
+from ...agents.agent_ranking import ReminderMatch
 from .models import TriggerRecord
 from .store import TriggerStore
 from .utils import (
@@ -182,6 +183,9 @@ class TriggerService:
 
     def list_triggers(self, *, agent_name: str) -> List[TriggerRecord]:
         return self._store.list_for_agent(agent_name)
+
+    def find_reminder_matches(self, terms: set[str]) -> list[ReminderMatch]:
+        return self._store.find_reminder_matches(terms)
 
     def get_due_triggers(
         self, *, before: datetime, agent_name: Optional[str] = None

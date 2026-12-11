@@ -5,6 +5,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from .agent_directory import close_matches, search_agents
+from ..dispatch import Dispatch
 from ...logging_config import logger
 from ...services.conversation import get_conversation_log
 from ...services.execution import get_agent_roster, get_execution_agent_logs
@@ -26,17 +28,51 @@ TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "send_message_to_agent",
-            "description": "Deliver instructions to a specific execution agent. Creates a new agent if the name doesn't exist in the roster, or reuses an existing one.",
+            "description": "Deliver instructions to a specific execution agent. Reuses an existing agent by its exact name.",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "agent_name": {
                         "type": "string",
-                        "description": "Human-readable agent name describing its purpose (e.g., 'Vercel Job Offer', 'Email to Sharanjeet'). This name will be used to identify and potentially reuse the agent."
+                        "description": "The full, exact name returned by the agent list or search_agents."
                     },
                     "instructions": {"type": "string", "description": "Instructions for the agent to execute."},
                 },
                 "required": ["agent_name", "instructions"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_agents",
+            "description": "Search existing agents by name, purpose or matching reminder. Continue with the returned cursor.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+                    "cursor": {"type": "string"},
+                },
+                "required": ["query"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_agent",
+            "description": "Create and dispatch an agent for new work. If the name is taken, reuse that agent or use the reserved alternative for distinct work.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "purpose": {"type": "string", "description": "Short description. The directory derives the stored purpose from the first instruction."},
+                    "instructions": {"type": "string"},
+                },
+                "required": ["name", "purpose", "instructions"],
                 "additionalProperties": False,
             },
         },
@@ -108,46 +144,66 @@ TOOL_SCHEMAS = [
 _EXECUTION_BATCH_MANAGER = ExecutionBatchManager()
 
 
-# Create or reuse execution agent and dispatch instructions asynchronously
-def send_message_to_agent(agent_name: str, instructions: str) -> ToolResult:
-    """Send instructions to an execution agent."""
-    roster = get_agent_roster()
-    roster.load()
-    existing_agents = set(roster.get_agents())
-    is_new = agent_name not in existing_agents
+DISPATCH_ACTIONS = {
+    "send_message_to_agent": ("reuse", "agent_name"),
+    "create_agent": ("create", "name"),
+}
 
-    if is_new:
-        roster.add_agent(agent_name)
 
+def _submit(agent_name: str, instructions: str, dispatch: Dispatch | None) -> None:
     get_execution_agent_logs().record_request(agent_name, instructions)
+    if dispatch is not None:
+        dispatch.record("submitted")
 
-    action = "Created" if is_new else "Reused"
-    logger.info(f"{action} agent: {agent_name}")
-
-    async def _execute_async() -> None:
+    async def execute() -> None:
         try:
-            result = await _EXECUTION_BATCH_MANAGER.execute_agent(agent_name, instructions)
-            status = "SUCCESS" if result.success else "FAILED"
-            logger.info(f"Agent '{agent_name}' completed: {status}")
+            await _EXECUTION_BATCH_MANAGER.execute_agent(
+                agent_name, instructions, dispatch=dispatch,
+            )
         except Exception as exc:  # pragma: no cover - defensive
-            logger.error(f"Agent '{agent_name}' failed: {str(exc)}")
+            logger.error("Execution agent %r failed: %s", agent_name, exc)
 
+    asyncio.create_task(execute())
+
+
+def _check_dispatch(name: str, instructions: str) -> None:
+    if not all(isinstance(value, str) and value.strip() for value in (name, instructions)):
+        raise ValueError("Provide a nonempty agent name and instructions")
     try:
-        loop = asyncio.get_running_loop()
+        asyncio.get_running_loop()
     except RuntimeError:
-        logger.error("No running event loop available for async execution")
-        return ToolResult(success=False, payload={"error": "No event loop available"})
+        raise ValueError("No event loop available") from None
 
-    loop.create_task(_execute_async())
 
-    return ToolResult(
-        success=True,
-        payload={
-            "status": "submitted",
-            "agent_name": agent_name,
-            "new_agent_created": is_new,
-        },
-    )
+def send_message_to_agent(
+    agent_name: str, instructions: str, *, dispatch: Dispatch | None = None
+) -> ToolResult:
+    """Dispatch to an existing exact name."""
+    _check_dispatch(agent_name, instructions)
+    if not get_agent_roster().record_dispatch(agent_name):
+        return ToolResult(False, {"error": "Unknown agent", "close_matches": close_matches(agent_name)})
+
+    _submit(agent_name, instructions, dispatch)
+    return ToolResult(True, {"status": "submitted", "agent_name": agent_name, "new_agent_created": False})
+
+
+def create_agent(
+    name: str, purpose: str, instructions: str, *, dispatch: Dispatch | None = None
+) -> ToolResult:
+    """Create and dispatch, or reserve an alternative if the name collides."""
+    _check_dispatch(name, instructions)
+    if not isinstance(purpose, str) or not purpose.strip():
+        raise ValueError("Provide a nonempty purpose")
+    creation = get_agent_roster().create(name, instructions)
+    if creation.alternative is not None:
+        return ToolResult(False, {
+            "error": "Agent name is taken or reserved",
+            "existing_agent": creation.entry.name,
+            "alternative_name": creation.alternative,
+        })
+
+    _submit(name, instructions, dispatch)
+    return ToolResult(True, {"status": "submitted", "agent_name": name, "new_agent_created": True})
 
 
 # Send immediate message to user and record in conversation history
@@ -215,7 +271,9 @@ def get_tool_schemas():
 
 
 # Route tool calls to appropriate handlers with argument validation and error handling
-def handle_tool_call(name: str, arguments: Any) -> ToolResult:
+def handle_tool_call(
+    name: str, arguments: Any, *, dispatch: Dispatch | None = None
+) -> ToolResult:
     """Handle tool calls from interaction agent."""
     try:
         if isinstance(arguments, str):
@@ -226,7 +284,11 @@ def handle_tool_call(name: str, arguments: Any) -> ToolResult:
             return ToolResult(success=False, payload={"error": "Invalid arguments format"})
 
         if name == "send_message_to_agent":
-            return send_message_to_agent(**args)
+            return send_message_to_agent(**args, dispatch=dispatch)
+        if name == "create_agent":
+            return create_agent(**args, dispatch=dispatch)
+        if name == "search_agents":
+            return ToolResult(True, search_agents(**args))
         if name == "send_message_to_user":
             return send_message_to_user(**args)
         if name == "send_draft":
@@ -238,6 +300,8 @@ def handle_tool_call(name: str, arguments: Any) -> ToolResult:
         return ToolResult(success=False, payload={"error": f"Unknown tool: {name}"})
     except json.JSONDecodeError:
         return ToolResult(success=False, payload={"error": "Invalid JSON"})
+    except ValueError as exc:
+        return ToolResult(False, {"error": str(exc)})
     except TypeError as exc:
         return ToolResult(success=False, payload={"error": f"Missing required arguments: {exc}"})
     except Exception as exc:  # pragma: no cover - defensive

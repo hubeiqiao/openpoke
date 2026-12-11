@@ -1,6 +1,9 @@
 """Creation-order candidate baselines and the upstream roster byte convention."""
 
 from html import escape
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, NotRequired, TypedDict
 
 
@@ -62,3 +65,68 @@ SELECTORS: dict[str, Selector] = {
     "upstream_full": upstream_full,
     "last_k_created": last_k_created,
 }
+
+
+# Import only the pure ranking module. Importing server normally starts the app.
+
+
+_ranking_path = Path(__file__).resolve().parents[1] / "server" / "agents" / "agent_ranking.py"
+_spec = spec_from_file_location("openpoke_offline_ranking", _ranking_path)
+_ranking = module_from_spec(_spec)
+_spec.loader.exec_module(_ranking)
+
+
+def _evidence_selection(
+    world: World, query: str, recent: list[str], k: int, max_bytes: int, *, evidence: bool
+) -> tuple[list[str], int]:
+    entries = [
+        SimpleNamespace(
+            name=agent["name"],
+            purpose=agent["first_instruction"][:160],
+            created_at=None,
+            last_dispatch_at=None,
+            ambiguous=False,
+        )
+        for agent in world["agents"]
+    ]
+    terms = _ranking.keywords(query)
+    reminders = []
+    if evidence:
+        for reminder in world["reminders"]:
+            if reminder.get("status", "active") not in {"active", "paused"}:
+                continue
+            score = len(terms & _ranking.keywords(reminder["payload"][:4096]))
+            if score:
+                reminders.append(_ranking.ReminderMatch(
+                    reminder["owner"], reminder["payload"][:120], score
+                ))
+    ranked = _ranking.rank_agents(entries, query, reminders, tuple(recent))
+    block, names = _ranking.render_candidates(ranked, k, max_bytes)
+    # The baseline measures the contents between opening and closing tags.
+    tag_bytes = len("<active_agents></active_agents>")
+    return names, len(block.encode("utf-8")) - tag_bytes if block else 0
+
+
+def evidence_first(world: World, query: str, recent: list[str], k: int, max_bytes: int) -> list[str]:
+    return _evidence_selection(world, query, recent, k, max_bytes, evidence=True)[0]
+
+
+def evidence_first_no_evidence(
+    world: World, query: str, recent: list[str], k: int, max_bytes: int
+) -> list[str]:
+    return _evidence_selection(world, query, recent, k, max_bytes, evidence=False)[0]
+
+
+SELECTORS.update({
+    "evidence_first": evidence_first,
+    "evidence_first_no_evidence": evidence_first_no_evidence,
+})
+
+
+def measure_selection(
+    selector: str, world: World, query: str, k: int, max_bytes: int
+) -> tuple[list[str], int]:
+    if selector in {"evidence_first", "evidence_first_no_evidence"}:
+        return _evidence_selection(world, query, [], k, max_bytes, evidence=selector == "evidence_first")
+    names = SELECTORS[selector](world, query, [], k, max_bytes)
+    return names, roster_block_bytes(names)

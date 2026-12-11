@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from functools import partial
 from typing import Any, Callable, Dict, List, Optional
 
 from server.services.execution import get_execution_agent_logs
@@ -236,10 +235,19 @@ def _list_triggers_tool(*, agent_name: str) -> Dict[str, Any]:
 def build_registry(agent_name: str) -> Dict[str, Callable[..., Any]]:
     """Return trigger tool callables bound to a specific agent."""
 
+    def create_trigger(**arguments):
+        return _create_trigger_tool(agent_name=agent_name, **arguments)
+
+    def update_trigger(**arguments):
+        return _update_trigger_tool(agent_name=agent_name, **arguments)
+
+    def list_triggers():
+        return _list_triggers_tool(agent_name=agent_name)
+
     return {
-        "createTrigger": partial(_create_trigger_tool, agent_name=agent_name),
-        "updateTrigger": partial(_update_trigger_tool, agent_name=agent_name),
-        "listTriggers": partial(_list_triggers_tool, agent_name=agent_name),
+        "createTrigger": create_trigger,
+        "updateTrigger": update_trigger,
+        "listTriggers": list_triggers,
     }
 
 

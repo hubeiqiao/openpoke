@@ -35,6 +35,10 @@ class ExecutionAgentRuntime:
         self.model = settings.execution_agent_model
         self.tool_registry = get_tool_registry(agent_name=agent_name)
         self.tool_schemas = get_tool_schemas()
+        self.allowed_tool_arguments = {
+            item["function"]["name"]: frozenset(item["function"]["parameters"]["properties"])
+            for item in self.tool_schemas
+        }
 
         if not self.api_key:
             raise ValueError("OpenRouter API key not configured. Set OPENROUTER_API_KEY environment variable.")
@@ -226,6 +230,13 @@ class ExecutionAgentRuntime:
         tool_func = self.tool_registry.get(tool_name)
         if not tool_func:
             return False, {"error": f"Unknown tool: {tool_name}"}
+
+        if not isinstance(arguments, dict) or any(not isinstance(key, str) for key in arguments):
+            return False, {"error": "Tool arguments must be a JSON object"}
+
+        unexpected = arguments.keys() - self.allowed_tool_arguments.get(tool_name, frozenset())
+        if unexpected:
+            return False, {"error": f"Unexpected arguments: {', '.join(sorted(unexpected))}"}
 
         try:
             result = tool_func(**arguments)

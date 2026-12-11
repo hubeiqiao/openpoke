@@ -16,7 +16,7 @@ _DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 _EXECUTION_LOG_DIR = _DATA_DIR / "execution_agents"
 
 
-def _slugify(name: str) -> str:
+def slugify_agent_name(name: str) -> str:
     """Convert agent name to filesystem-safe slug."""
     slug = "".join(ch.lower() if ch.isalnum() else "-" for ch in name.strip()).strip("-")
     while "--" in slug:
@@ -56,7 +56,7 @@ class ExecutionAgentLogStore:
 
     def _lock_for(self, agent_name: str) -> threading.Lock:
         """Get or create a lock for an agent."""
-        slug = _slugify(agent_name)
+        slug = slugify_agent_name(agent_name)
         with self._global_lock:
             if slug not in self._locks:
                 self._locks[slug] = threading.Lock()
@@ -64,7 +64,7 @@ class ExecutionAgentLogStore:
 
     def _log_path(self, agent_name: str) -> Path:
         """Get log file path for an agent."""
-        return self._base_dir / f"{_slugify(agent_name)}.log"
+        return self._base_dir / f"{slugify_agent_name(agent_name)}.log"
 
     def _append(self, agent_name: str, tag: str, payload: str) -> None:
         """Append an entry with the given tag."""
@@ -141,6 +141,21 @@ class ExecutionAgentLogStore:
             parsed = self._parse_line(line)
             if parsed is not None:
                 yield parsed
+
+    def first_instruction(self, agent_name: str) -> str:
+        """Read the first recorded request during legacy directory migration."""
+        with self._lock_for(agent_name):
+            try:
+                with self._log_path(agent_name).open(encoding="utf-8") as handle:
+                    for line in handle:
+                        entry = self._parse_line(line)
+                        if entry is not None and entry[0] == "agent_request":
+                            return entry[2]
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                logger.warning("Could not read legacy agent purpose: %s", exc)
+        return ""
 
     def load_transcript(self, agent_name: str) -> str:
         """Load the full transcript for inclusion in system prompt."""

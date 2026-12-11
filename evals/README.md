@@ -1,4 +1,4 @@
-# OpenPoke offline roster baseline
+# OpenPoke offline agent routing
 
 Run from the worktree root with the assignment virtualenv.
 
@@ -8,38 +8,33 @@ export PATH=/opt/homebrew/opt/node@22/bin:$PATH
 /Users/joehu/Projects/interviews/general-magic/openpoke/.venv/bin/python -m evals.run offline
 ```
 
-Use `pytest tests/test_upstream_roster.py -q -s` with the same interpreter and PATH
-to see the sizes measured through the real prompt builder.
-
-- `tests/conftest.py` isolates storage in pytest's temporary directories and
-  stubs application startup, environment settings and external clients.
-- `tests/test_upstream_*.py` exercises the upstream prompt, runtime, batch
-  and persistence paths. Inline `UPSTREAM BUG` comments identify assertions
-  that capture faulty baseline behavior. The owner-binding check inspects the
-  runtime signature. The SQLite check exercises normal owner scoping.
-- `tests/test_offline_eval.py` checks that each case appears in the full sweep
-  and only cases with a designated agent contribute to recall.
+- `tests/conftest.py` redirects persistent state to pytest temporary directories
+  and stubs startup, settings and external clients.
+- `tests/test_routing_runtime.py` scripts model turns through the real
+  interaction, dispatch and batch paths. The other runtime tests cover the
+  SQLite owner boundary and retain the upstream tool-error and batch-wait
+  reproductions for their later fixes.
 - `evals/fixtures/cases.json` defines 12 hand-written cases across four task
-  types, with agent history, reminder ownership and expected outcomes.
-- `evals/selectors.py` exposes `select(world, query, recent, k, max_bytes)` via
-  two implementations. A world includes agents in creation order and reminders.
-  `recent` is a list of recent agent names, empty in the baseline sweep.
-  The full roster ignores K and the byte budget. The newest-agents selector
-  takes the most recent suffix that fits both.
-- `evals/offline.py` pads the roster from a fixed, seeded name pool, keeping
-  fixture reminders and instructions fixed. Each case runs at every size and
-  moves the same target through the first, middle and last creation positions.
-  The two-agent roster uses its two distinct positions. Cases without a
-  designated agent rotate a fixture agent and report recall as null.
-- `evals/run.py` writes Markdown and per-trial JSON to
-  `evals/results/offline-<git short sha>.*`. The committed reports use the
-  upstream source SHA, `5b5f635`, which was HEAD when they were generated.
+  types and describes their expected outcomes.
+- `evals/selectors.py` exposes `select(world, query, recent, k, max_bytes)`.
+  Full roster includes every agent. Last K created takes the newest suffix.
+  Both evidence variants use the production ranker and renderer. The ablation
+  omits reminder evidence while keeping the first instruction as purpose.
+- `evals/offline.py` moves each designated agent through the first, middle and
+  last slots at each size with a fixed, seeded distractor pool. The two-agent
+  roster uses both distinct slots. It reports recall by task type, bytes, and
+  per-case summaries with missed positions. Only required and preferred reuse
+  cases have designated recall targets.
+- `evals/run.py` writes `evals/results/offline-<git short sha>.*`. The committed
+  reports use the base commit that was HEAD when generated. The upstream
+  baseline is `5b5f635`. The commit-2 comparison was generated on `ead1c49`.
+  The upstream Markdown is retained and its JSON groups the same observations.
 
-Byte counts cover the UTF-8 contents of `<active_agents>`, including both
-framing newlines. Candidate recall means the target appeared in the returned
-list at the configured K. The full baseline includes every agent at every K.
-The table aggregates the required and preferred reuse trials. Expected trigger
-changes and clarification behavior are fixture data for later outcome checks.
+Byte counts cover the contents of `<active_agents>` for every variant.
+Production caps the entire XML block at 2 KB and eight agents. K=16 is an
+offline comparison point. `InteractionResult` also exposes the number of
+search calls, routing context bytes across the actual loop, and dispatch events
+that include completions as asynchronous executions finish.
 
-This commit has no live model layer. It measures roster size and candidate
-inclusion. Model decisions and task completion remain unmeasured.
+Candidate recall measures whether the target appeared in the returned list.
+The results do not measure live model decisions or task completion.

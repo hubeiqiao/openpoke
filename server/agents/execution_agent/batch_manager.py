@@ -8,8 +8,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, List, Optional
 
+from ..dispatch import Dispatch
 from .runtime import ExecutionAgentRuntime, ExecutionResult
 from ...logging_config import logger
+from ...services.execution import get_agent_roster
 
 
 @dataclass
@@ -49,15 +51,18 @@ class ExecutionBatchManager:
         agent_name: str,
         instructions: str,
         request_id: Optional[str] = None,
+        *,
+        dispatch: Dispatch | None = None,
     ) -> ExecutionResult:
         """Execute an agent asynchronously and buffer the result for batch dispatch."""
 
-        if not request_id:
-            request_id = str(uuid.uuid4())
+        request_id = dispatch.request_id if dispatch else request_id or str(uuid.uuid4())
 
         batch_id = await self._register_pending_execution(agent_name, instructions, request_id)
 
         try:
+            if dispatch is None:
+                get_agent_roster().record_dispatch(agent_name)
             logger.info(f"[{agent_name}] Execution started")
             runtime = ExecutionAgentRuntime(agent_name=agent_name)
             result = await asyncio.wait_for(
@@ -85,6 +90,8 @@ class ExecutionBatchManager:
         finally:
             self._pending.pop(request_id, None)
 
+        if dispatch is not None:
+            dispatch.record("completed")
         await self._complete_execution(batch_id, result, agent_name)
         return result
 
@@ -124,6 +131,7 @@ class ExecutionBatchManager:
         """Record the execution result and dispatch when the batch drains."""
 
         dispatch_payload: Optional[str] = None
+        agent_names: list[str] = []
 
         async with self._batch_lock:
             state = self._batch_state
@@ -141,7 +149,7 @@ class ExecutionBatchManager:
                 self._batch_state = None
 
         if dispatch_payload:
-            await self._dispatch_to_interaction_agent(dispatch_payload)
+            await self._dispatch_to_interaction_agent(dispatch_payload, agent_names)
 
     # Return list of currently pending execution requests for monitoring purposes
     def get_pending_executions(self) -> List[Dict[str, str]]:
@@ -178,7 +186,7 @@ class ExecutionBatchManager:
         return "\n".join(entries)
 
     # Forward combined execution results to interaction agent for user response generation
-    async def _dispatch_to_interaction_agent(self, payload: str) -> None:
+    async def _dispatch_to_interaction_agent(self, payload: str, sender_names: list[str]) -> None:
         """Send the aggregated execution summary to the interaction agent."""
 
         from ..interaction_agent.runtime import InteractionAgentRuntime
@@ -187,7 +195,7 @@ class ExecutionBatchManager:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            asyncio.run(runtime.handle_agent_message(payload))
+            asyncio.run(runtime.handle_agent_message(payload, sender_names=sender_names))
             return
 
-        loop.create_task(runtime.handle_agent_message(payload))
+        loop.create_task(runtime.handle_agent_message(payload, sender_names=sender_names))

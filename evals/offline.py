@@ -2,9 +2,10 @@
 
 import json
 import random
+from collections import defaultdict
 from pathlib import Path
 
-from .selectors import Agent, SELECTORS, World, roster_block_bytes
+from .selectors import Agent, SELECTORS, World, measure_selection, roster_block_bytes
 
 FIXTURES = Path(__file__).parent / "fixtures" / "cases.json"
 SEED = 41827
@@ -78,9 +79,22 @@ def positions_for_size(size: int) -> tuple[str, ...]:
     return ("first", "last") if size == 2 else POSITIONS
 
 
-def evaluate(source_sha: str) -> dict:
+def _metrics(rows: list[dict]) -> dict:
+    judged = [row for row in rows if row["hit"] is not None]
+    total_bytes = sum(row["bytes"] for row in rows)
+    return {
+        "trials": len(rows),
+        "total_bytes": total_bytes,
+        "mean_bytes": round(total_bytes / len(rows), 3),
+        "hits": sum(row["hit"] for row in judged),
+        "targets": len(judged),
+    }
+
+
+def evaluate(source_sha: str, selectors: tuple[str, ...] = tuple(SELECTORS)) -> dict:
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
-    rows = []
+    groups = defaultdict(list)
+    case_groups = defaultdict(list)
     for size in ROSTER_SIZES:
         for case in fixtures["cases"]:
             expected = case["expected"]
@@ -88,21 +102,16 @@ def evaluate(source_sha: str) -> dict:
             anchor = target or case["world"]["agents"][0]["name"]
             for position in positions_for_size(size):
                 world = padded_world(case["world"], size, anchor, position)
-                for selector_name, select in SELECTORS.items():
+                for selector in selectors:
                     for k in K_VALUES:
-                        names = select(world, case["request"], [], k, MAX_BYTES)
-                        rows.append({
-                            "case_id": case["case_id"],
-                            "task_type": case["task_type"],
-                            "roster_size": size,
+                        names, size_bytes = measure_selection(selector, world, case["request"], k, MAX_BYTES)
+                        row = {
                             "position": position,
-                            "selector": selector_name,
-                            "k": k,
-                            "candidate_count": len(names),
-                            "roster_block_bytes": roster_block_bytes(names),
-                            "target_agent": target,
-                            "candidate_recall": target in names if target is not None else None,
-                        })
+                            "bytes": size_bytes,
+                            "hit": target in names if target is not None else None,
+                        }
+                        groups[size, selector, k, case["task_type"]].append(row)
+                        case_groups[size, selector, k, case["case_id"], case["task_type"]].append(row)
 
     return {
         "source_sha": source_sha,
@@ -111,6 +120,7 @@ def evaluate(source_sha: str) -> dict:
         "roster_sizes": ROSTER_SIZES,
         "k_values": K_VALUES,
         "max_bytes": MAX_BYTES,
+        "selectors": selectors,
         "position_trials": {size: positions_for_size(size) for size in ROSTER_SIZES},
         "size_probes": [
             {
@@ -122,44 +132,70 @@ def evaluate(source_sha: str) -> dict:
             }
             for size in (2, 10, 40, 500, 2000)
         ],
-        "rows": rows,
+        "by_type": [
+            {"size": size, "selector": selector, "k": k, "task_type": task_type, **_metrics(rows)}
+            for (size, selector, k, task_type), rows in groups.items()
+        ],
+        "by_case": [
+            {
+                "size": size, "selector": selector, "k": k, "case_id": case_id,
+                "task_type": task_type, **_metrics(rows),
+                "missed_positions": [row["position"] for row in rows if row["hit"] is False],
+            }
+            for (size, selector, k, case_id, task_type), rows in case_groups.items()
+        ],
     }
 
 
 def markdown(report: dict) -> str:
-    rows = report["rows"]
+    selectors = report["selectors"]
+    types = ("required_reuse", "preferred_reuse", "new_task", "ambiguous")
+    groups = {
+        (row["size"], row["selector"], row["k"], row["task_type"]): row
+        for row in report["by_type"]
+    }
     lines = [
-        "# Offline roster baseline",
+        "# Offline agent routing",
         "",
-        f"Source `{report['source_sha']}`, fixture version {report['fixture_version']}, "
+        f"Base commit `{report['source_sha']}`, fixture version {report['fixture_version']}, "
         f"seed {report['seed']}.",
         "",
-        "Each cell shows mean roster bytes and candidate recall. Recall counts target inclusion "
-        "among required- and preferred-reuse trials. The full-roster baseline ignores K and "
-        f"the byte budget. The newest-agents baseline has a {report['max_bytes']:,}-byte budget.",
+        "Each cell shows mean roster bytes and candidate recall as required / preferred. "
+        "New and ambiguous cases contribute to byte means. They have no designated recall target. "
+        "Bytes cover the contents of the roster tags. K=16 is an offline comparison point. "
+        "Production selects at most eight agents.",
         "",
-        "| Agents | Full K=4 | Full K=8 | Full K=16 | Newest K=4 | Newest K=8 | Newest K=16 |",
-        "|---:|---:|---:|---:|---:|---:|---:|",
+        "| Agents | K | " + " | ".join(selectors) + " |",
+        "|---:|---:|" + "---:|" * len(selectors),
     ]
     for size in report["roster_sizes"]:
-        cells = [f"{size:,}"]
-        for selector in SELECTORS:
-            for k in report["k_values"]:
-                runs = [
-                    row for row in rows
-                    if (row["roster_size"], row["selector"], row["k"]) == (size, selector, k)
-                ]
-                mean_bytes = sum(row["roster_block_bytes"] for row in runs) / len(runs)
-                recall = [row["candidate_recall"] for row in runs if row["candidate_recall"] is not None]
-                cells.append(f"{mean_bytes:,.1f} B / {sum(recall)}/{len(recall)}")
-        lines.append("| " + " | ".join(cells) + " |")
+        for k in report["k_values"]:
+            cells = [f"{size:,}", str(k)]
+            for selector in selectors:
+                rows = [groups[size, selector, k, task_type] for task_type in types]
+                mean = sum(row["total_bytes"] for row in rows) / sum(
+                    row["trials"] for row in rows
+                )
+                recalls = " / ".join(f"{row['hits']}/{row['targets']}" for row in rows[:2])
+                cells.append(f"{mean:,.1f} B · {recalls}")
+            lines.append("| " + " | ".join(cells) + " |")
+
+    misses = defaultdict(list)
+    for row in report["by_case"]:
+        if row["selector"] == "evidence_first" and row["missed_positions"]:
+            positions = ", ".join(row["missed_positions"])
+            misses[row["case_id"]].append(f"{row['size']:,} agents, K={row['k']} ({positions})")
+    lines.extend(["", "## Evidence-first misses", ""])
+    if misses:
+        lines.extend(f"- `{case_id}` · " + " · ".join(items) for case_id, items in misses.items())
+    else:
+        lines.append("All required and preferred targets were present across the tested trials.")
 
     lines.extend([
         "",
-        "## Size probes",
+        "The JSON contains byte counts and recall for each task type, plus per-case summaries and missed positions.",
         "",
-        "The probes use an all-distractor roster for realistic names and the plan's helper series "
-        "for comparison. Byte counts include the two newlines inside the roster tags.",
+        "## Upstream size probes",
         "",
         "| Agents | Realistic names | Helper names |",
         "|---:|---:|---:|",
@@ -170,3 +206,15 @@ def markdown(report: dict) -> str:
             f"{probe['helper_bytes']:,} B |"
         )
     return "\n".join(lines) + "\n"
+
+
+def result_json(report: dict) -> str:
+    """Keep each aggregate and per-case record on a single readable line."""
+    sections = []
+    for key, value in report.items():
+        if key in {"by_type", "by_case"}:
+            records = ",\n".join(f"    {json.dumps(row, ensure_ascii=False)}" for row in value)
+            sections.append(f'  "{key}": [\n{records}\n  ]')
+        else:
+            sections.append(f'  "{key}": {json.dumps(value, ensure_ascii=False)}')
+    return "{\n" + ",\n".join(sections) + "\n}\n"

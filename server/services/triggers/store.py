@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from ...logging_config import logger
+from ...agents.agent_ranking import ReminderMatch, keywords
 from .models import TriggerRecord
 from .utils import to_storage_timestamp, utc_now
 
@@ -100,6 +102,31 @@ class TriggerStore:
                 (agent_name,),
             ).fetchall()
         return [self._row_to_record(row) for row in rows]
+
+    def find_reminder_matches(self, terms: set[str]) -> list[ReminderMatch]:
+        """Read up to 32 distinct matching owners, each with one reminder excerpt."""
+        if not terms:
+            return []
+        sql = """
+            WITH scored AS (
+                SELECT id, agent_name, substr(payload, 1, 120) AS excerpt,
+                       keyword_score(substr(payload, 1, 4096)) AS score
+                FROM triggers WHERE status IN ('active', 'paused')
+            ), by_owner AS (
+                SELECT *, row_number() OVER (
+                    PARTITION BY agent_name ORDER BY score DESC, id
+                ) AS rank
+                FROM scored WHERE score > 0
+            )
+            SELECT agent_name, excerpt, score FROM by_owner WHERE rank = 1
+            ORDER BY score DESC, id LIMIT 32
+        """
+        with self._lock, closing(self._connect()) as conn:
+            conn.create_function(
+                "keyword_score", 1, lambda text: len(terms & keywords(text)),
+                deterministic=True,
+            )
+            return [ReminderMatch(*row) for row in conn.execute(sql)]
 
     def fetch_due(
         self, agent_name: Optional[str], before_iso: str

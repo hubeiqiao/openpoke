@@ -2,19 +2,6 @@ import asyncio
 from unittest.mock import AsyncMock
 
 
-def test_upstream_callback_serialization_loses_result_boundaries(upstream):
-    result = upstream.execution.ExecutionResult
-    manager = upstream.batch.ExecutionBatchManager()
-    first = result("A", True, "Prepared the draft.")
-    second = result("B", True, "updated")
-
-    # Compare only serialized text. No callback is sent into the interaction loop.
-    combined = manager._format_batch_payload([first, second])
-    multiline = result("A", True, first.response + "\n" + manager._format_batch_payload([second]))
-    # UPSTREAM BUG: fixed in commit 2
-    assert manager._format_batch_payload([multiline]) == combined
-
-
 def test_upstream_unrelated_fast_results_wait_for_slow_execution(upstream, monkeypatch):
     result = upstream.execution.ExecutionResult
     manager = upstream.batch.ExecutionBatchManager(timeout_seconds=2)
@@ -60,7 +47,7 @@ def test_upstream_unrelated_fast_results_wait_for_slow_execution(upstream, monke
         assert slow.result().success
         # UPSTREAM BUG: fixed in commit 2
         dispatch.assert_awaited_once()
-        [payload] = dispatch.await_args.args
+        payload, _sender_names = dispatch.await_args.args
         # UPSTREAM BUG: fixed in commit 2
         assert set(payload.splitlines()) == {
             f"[SUCCESS] {entry.agent_name}: {entry.response}" for entry in [*fast, slow.result()]
