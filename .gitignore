@@ -42,5 +42,6 @@ server/venv/
 /package-lock.json
 
 # Generated documentation / analysis artifacts
+/evals/runs-local/
 server/repomix-output.txt
 server/plans/

@@ -28,19 +28,21 @@ run_dir=$(mktemp -d "/tmp/overload-v5-run-${commit:0:12}-XXXXXX")
 checkout="$run_dir/checkout"
 artifacts="$run_dir/artifacts"
 run_name=$(basename "$run_dir")
+results="$source_root/evals/runs-local"
 
 finish() {
     status=$?
     trap - EXIT
     for artifact in "$artifacts"/*.json "$artifacts"/*.md "$artifacts"/*.jsonl; do
         [ -f "$artifact" ] || continue
-        destination="$source_root/evals/results/$(basename "$artifact")"
-        if ! mkdir -p "$source_root/evals/results" ||
+        destination="$results/$(basename "$artifact")"
+        if ! mkdir -p "$results" ||
             ! cp -n "$artifact" "$destination" ||
             ! cmp -s "$artifact" "$destination"; then
             echo "Could not copy run artifacts. They are retained in $artifacts." >&2
             exit 1
         fi
+        echo "Copied evals/runs-local/$(basename "$artifact")"
     done
     if [ -f "$checkout/.git" ]; then
         git -C "$source_root" worktree remove "$checkout" || exit 1

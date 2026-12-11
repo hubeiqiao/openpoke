@@ -19,7 +19,7 @@ def checkout(tmp_path):
     scripts.mkdir()
     script = scripts / "frozen_run.sh"
     shutil.copyfile(ROOT / "scripts" / "frozen_run.sh", script)
-    (root / ".gitignore").write_text(".env\n__pycache__/\n", encoding="utf-8")
+    shutil.copyfile(ROOT / ".gitignore", root / ".gitignore")
     (root / ".env").touch()
     package = root / "evals"
     package.mkdir()
@@ -64,7 +64,7 @@ def test_frozen_run_uses_selected_detached_commit_and_copies_only_its_artifacts(
     root, _, sha, git = checkout
     result = invoke(checkout, "--model", "scripted", "--dry-run")
     assert result.returncode == 0, result.stderr
-    outputs = root / "evals" / "results"
+    outputs = root / "evals" / "runs-local"
     assert sorted(path.suffix for path in outputs.iterdir()) == [".json", ".jsonl", ".md"]
     [report] = outputs.glob("*.json")
     meta = json.loads(report.read_text(encoding="utf-8"))
@@ -79,15 +79,25 @@ def test_frozen_run_refuses_dirty_source(checkout):
     (root / "evals" / "run.py").write_text("uncommitted edit", encoding="utf-8")
     result = invoke(checkout, "--dry-run")
     assert result.returncode != 0 and "dirty" in result.stderr.lower()
-    assert not (root / "evals" / "results").exists()
+    assert not (root / "evals" / "runs-local").exists()
     assert git("worktree", "list", "--porcelain").count("worktree ") == 1
+
+
+def test_frozen_runner_can_run_twice_without_dirtying_source(checkout):
+    root, _, _, git = checkout
+    first = invoke(checkout, "--model", "scripted", "--dry-run")
+    assert first.returncode == 0, first.stderr
+    second = invoke(checkout, "--model", "scripted", "--dry-run")
+    assert second.returncode == 0, second.stderr
+    assert len(list((root / "evals" / "runs-local").glob("*.jsonl"))) == 2
+    assert git("status", "--porcelain") == ""
 
 
 def test_frozen_run_preserves_journal_on_evaluator_failure(checkout):
     root, _, _, git = checkout
     result = invoke(checkout, "--interrupt")
     assert result.returncode == 17
-    [journal] = (root / "evals" / "results").iterdir()
+    [journal] = (root / "evals" / "runs-local").iterdir()
     assert journal.suffix == ".jsonl"
     assert git("worktree", "list", "--porcelain").count("worktree ") == 1
 

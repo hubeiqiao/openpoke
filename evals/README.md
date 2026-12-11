@@ -257,7 +257,8 @@ For a paid run, export `OPENROUTER_API_KEY` in the calling shell and invoke
 `PYTHON` to the path of the Python interpreter with OpenPoke's dependencies
 when needed. The wrapper checks for a clean source checkout, gives the run a
 unique journal, and copies its reports and journal back from the detached
-checkout. A failed run also preserves any journal it wrote. Each Markdown
+checkout into the git-ignored `evals/runs-local/` directory. A failed run
+also preserves any journal it wrote. Each Markdown
 report records the full commit, versions, case sets, and the same source and
 case fingerprints used by the journal.
 
