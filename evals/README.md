@@ -112,6 +112,22 @@ outcome grader to the saved messages, dispatches, execution observations and
 SQLite snapshots. It writes `-regraded.json` and `-regraded.md` beside the
 original. The reports identify any trial that lacks required evidence.
 
+`python -m evals.run audit-metrics path/to/live-report.json --output-dir /tmp/audit`
+adds stage metrics to a separate report. Pass `--sample /tmp/delivery-sample.md`
+to inspect up to two delivery passes and two failures per new-task case.
+Each sample includes the visible replies and the checks they matched.
+
+Live trial rows retain `outcome` as the legacy combined grade. The independent
+metrics distinguish retrieval, accepted routing, successful execution, visible
+delivery, and unintended reminder writes. New combined success requires the
+applicable checks, the expected final reminder state, and zero unintended
+writes. The sandbox logs committed SQLite mutations, including later-reversed
+writes. A new-agent task has no retrieval target. Old artifacts without shown
+rosters, search pages or write logs report missing evidence as unknown.
+Delivery producer is based on callback content available when the user reply
+was recorded. Archived producer attribution uses the original fixed executor
+text when recognizable and otherwise reports unknown if the source is unclear.
+
 ```sh
 openpoke_python=python
 pilot=evals/results/live-provider-1be55a8.json

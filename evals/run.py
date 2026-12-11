@@ -224,10 +224,19 @@ def main() -> None:
     audit.add_argument("--output-price-per-million", type=float, required=True)
     regrade = modes.add_parser("regrade", help="Regrade a saved live report without running a model")
     regrade.add_argument("report", type=Path)
+    metric_audit = modes.add_parser("audit-metrics", help="Score independent metrics from saved live reports")
+    metric_audit.add_argument("reports", type=Path, nargs="+")
+    metric_audit.add_argument("--output-dir", type=Path, required=True)
+    metric_audit.add_argument("--sample", type=Path)
     args = parser.parse_args()
 
     if args.mode == "regrade":
         _regrade(args.report)
+        return
+    if args.mode == "audit-metrics":
+        from .metrics_audit import audit_reports
+
+        audit_reports(args.reports, args.output_dir, args.sample)
         return
     sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
     if args.mode == "offline":

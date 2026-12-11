@@ -9,8 +9,9 @@ from dataclasses import asdict, dataclass
 from unittest.mock import patch
 
 from .experiments import target_name
+from .metrics import metric_summary, metric_table, trial_metrics
 from .offline import padded_world
-from .sandbox import FIX_VERSIONS, seed_world, snapshot
+from .sandbox import FIX_VERSIONS, reminder_writes, seed_world, snapshot
 from .scenario import EXECUTION_PROTOCOL, ScriptedExecutor, ScriptedModel, grade
 from .search_rescue import (
     assert_target_hidden, grade_rescue, hold_out_upstream, is_rescue, observed_pages,
@@ -44,20 +45,24 @@ class MeteredClient:
         self.rescue_case = rescue_case
         self.version = version
         self.initial_roster = None
+        self.shown_rosters = {}
         self.search_pages = {}
         self.setup_error = None
 
     async def __call__(self, *, messages, system, tools, **kwargs):
-        if self.rescue_case:
-            if self.initial_roster is None:
-                self.initial_roster = roster_names(messages[0]["content"])
+        content = messages[0]["content"]
+        if "<active_agents>" in content:
+            shown = roster_names(content)
+            self.shown_rosters.setdefault(tuple(shown), shown)
+            if self.rescue_case and self.initial_roster is None:
+                self.initial_roster = shown
                 try:
                     assert_target_hidden(self.rescue_case, self.version, self.initial_roster)
                 except ValueError as exc:
                     self.setup_error = exc
                     raise
-            for call_id, page in observed_pages(messages):
-                self.search_pages[call_id, json.dumps(page, sort_keys=True)] = page
+        for call_id, page in observed_pages(messages):
+            self.search_pages[call_id, json.dumps(page, sort_keys=True)] = page
         system = f"{system or ''}\n\n{EXECUTION_PROTOCOL}"
         call = {
             "prompt_bytes": _size({"messages": [{"role": "system", "content": system}, *messages], "tools": tools}),
@@ -180,6 +185,7 @@ async def run_case(
 
     async def turn(request, expected):
         before = snapshot(lab)
+        first_write = len(reminder_writes(lab))
         previous_tasks = asyncio.all_tasks()
         first_event = len(legacy.events) if legacy else 0
         first_execution = len(executor.observations)
@@ -200,6 +206,7 @@ async def run_case(
         did_dispatch = any(
             (event["stage"] if legacy else event.stage) == "submitted" for event in initial_events
         )
+        delivery_callbacks = []
 
         # Execute completion callbacks through the same real interaction loop.
         # Keep this bounded if a provider keeps dispatching new work from callbacks.
@@ -207,6 +214,7 @@ async def run_case(
             if not callbacks:
                 break
             payload, senders = callbacks.popleft()
+            delivery_callbacks.append({"first_reply": len(visible_messages()) - first_message, "text": payload})
             kwargs = {"sender_names": senders} if lab.is_fix else {}
             result = await runtime.handle_agent_message(payload, **kwargs)
             results.append(result)
@@ -230,6 +238,8 @@ async def run_case(
             "user_visible_messages": replies,
             "executions": [asdict(observation) for observation in observations],
             "reminders_before": before, "reminders_after": after,
+            "reminder_writes": reminder_writes(lab)[first_write:],
+            "delivery_callbacks": delivery_callbacks,
             "runtime_completed": completed,
         })
         # A recipient-facing question in a delivered draft is not a user clarification.
@@ -267,15 +277,17 @@ async def run_case(
         "unnecessary_question": asked and not clarification,
         "events": combined_events, "searches": searches, "calls": meter.calls,
         "audit": audit, "final_user_visible_messages": visible_messages(),
+        "shown_rosters": list(meter.shown_rosters.values()), "search_pages": list(meter.search_pages.values()),
     }
     if rescue:
-        pages = list(meter.search_pages.values())
+        pages = row["search_pages"]
         row["search_rescue"] = grade_rescue(case, row, pages)
         row["search_rescue"].update(
             initial_roster=meter.initial_roster, pages=pages,
             solving_reformulations=solving_reformulations,
             upstream_target_withheld=lab.version == "upstream" and target_for(case) is not None,
         )
+    row.update(trial_metrics(case, row))
     return row
 
 
@@ -336,6 +348,7 @@ def summarize(rows, versions, model, budget, *, dry_run):
     return {
         "model": model, "dry_run": dry_run, "versions": versions, "estimate": budget,
         "actual_usage": actual_usage, "cases": summaries, "trials": rows,
+        "metrics": metric_summary(rows),
         "search_rescue": {"by_version": rescue_scores(rescues), "by_case": rescue_scores(rescues, by_case=True)},
     }
 
@@ -374,7 +387,7 @@ def live_overview(report):
         outcome = sum(row["outcome"] for row in trials)
         clarified = sum(row["follow_up"] is not None for row in trials)
         lines.append(
-            f"{version} · routing {routing}/{len(trials)} · outcome {outcome}/{len(trials)} "
+            f"{version} · routing {routing}/{len(trials)} · legacy combined {outcome}/{len(trials)} "
             f"· clarification follow-ups {clarified}"
         )
     for metric in ("routing", "outcome"):
@@ -397,7 +410,7 @@ def live_markdown(report):
         live_overview(report).strip(),
         "```",
         "",
-        "Each cell shows routing / outcome pass counts. Preferred routing scores reuse as efficiency. "
+        "Each cell shows routing / legacy combined pass counts. Preferred routing scores reuse as efficiency. "
         "Its outcome independently requires the expected mailbox thread and answer. "
         "A dry run uses scripted ground truth and checks the harness.",
         "",
@@ -411,6 +424,8 @@ def live_markdown(report):
             cells.append(" / ".join(f"{metrics[key]['hits']}/{metrics[key]['runs']}" for key in ("routing", "outcome")))
         cells.extend([row["change"]["routing"], row["change"]["outcome"]])
         lines.append("| " + " | ".join(cells) + " |")
+    if report.get("metrics"):
+        lines.extend(["", "## Independent trial metrics", "", *metric_table(report["metrics"])])
     rescue = report["search_rescue"]["by_case"]
     if rescue:
         lines.extend([
