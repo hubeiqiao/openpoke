@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
+from .sandbox import FIX_VERSIONS, REFORM_VERSIONS
 from .search_rescue import is_rescue, observed_pages, target_for
 
 EXECUTION_PROTOCOL = """
@@ -165,7 +166,7 @@ class ScriptedModel:
 
     def _rescue_step(self, messages):
         target = target_for(self.case)
-        if self.version != "fix":
+        if self.version not in FIX_VERSIONS:
             if target:
                 return self.reply(content="I couldn't locate the earlier work.")
             return None
@@ -175,6 +176,8 @@ class ScriptedModel:
             return None
 
         queries = self.case["reformulations"]
+        if self.version in REFORM_VERSIONS and not self.case.get("positive_control"):
+            queries = [self.case["request"], queries[0]]
         if self.search_index == len(queries):
             if target:
                 return self.reply(content="I couldn't locate the earlier work.")
@@ -203,12 +206,12 @@ class ScriptedModel:
         name, command = script_dispatch(self.case, self.expected)
         new = self.expected["action"] == "new_agent"
         roster = prompt.split("<active_agents>", 1)[1].split("</active_agents>", 1)[0]
-        if self.version == "fix" and not new and not self.searched and not self.rescue_found and name not in roster:
+        if self.version in FIX_VERSIONS and not new and not self.searched and not self.rescue_found and name not in roster:
             self.searched = True
             return self.reply(tool="search_agents", arguments={"query": name})
         self.dispatched = True
         instructions = json.dumps(command, ensure_ascii=False)
-        if self.version == "fix" and new:
+        if self.version in FIX_VERSIONS and new:
             return self.reply(tool="create_agent", arguments={
                 "name": name, "purpose": self.case["request"], "instructions": instructions,
             })

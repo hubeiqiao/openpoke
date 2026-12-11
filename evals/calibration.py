@@ -4,6 +4,8 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from math import log
 
+from .sandbox import REFORM_VERSIONS
+
 
 @dataclass(frozen=True)
 class Rates:
@@ -62,7 +64,16 @@ class Calibration:
             )
         return cls(provider["model"], rates)
 
+    def _measured_version(self, version):
+        if version in REFORM_VERSIONS and not any(label == version for label, _ in self.rates):
+            return "fix"
+        return version
+
+    def covers(self, version):
+        return any(label == self._measured_version(version) for label, _ in self.rates)
+
     def at(self, version: str, size: int) -> Rates:
+        version = self._measured_version(version)
         points = sorted(count for label, count in self.rates if label == version)
         if not points:
             raise ValueError(f"No calibration for version {version}")
@@ -78,7 +89,8 @@ class Calibration:
 
     def project(self, rows, repeats: int) -> dict:
         calls = prompt = completion = 0.0
-        for (version, size), group in trial_groups(rows).items():
+        groups = trial_groups(rows)
+        for (version, size), group in groups.items():
             rates = self.at(version, size)
             recorded = [call for trial in group for call in trial["calls"]]
             projected_calls = len(recorded) * rates.call_multiplier * repeats
@@ -87,10 +99,13 @@ class Calibration:
                 rates.call_multiplier * rates.prompt_tokens_per_byte * rates.prompt_bytes_growth
             )
             completion += projected_calls * rates.completion_tokens_per_call
+        method = "Paired pilot by version and roster size, interpolated on log roster size"
+        if any(version != self._measured_version(version) for version, _ in groups):
+            method += "; unmeasured reformulation variants use the fix pilot rates"
         return {
             "model_calls": round(calls),
             "prompt_tokens_estimate": round(prompt),
             "completion_tokens_estimate": round(completion),
             "model": self.model,
-            "method": "Paired pilot by version and roster size, interpolated on log roster size",
+            "method": method,
         }

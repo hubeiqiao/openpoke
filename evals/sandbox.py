@@ -18,6 +18,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = "5b5f635"
+REFORM_VERSIONS = ("fix_reform",)
+FIX_VERSIONS = ("fix", *REFORM_VERSIONS)
 FIXED_NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 STAMP = "2026-01-01T00:00:00Z"
 
@@ -68,7 +70,7 @@ def _server_modules():
 @contextmanager
 def load_version(version: str, target: Path, model: str, api_key: str | None = None):
     """Use actual upstream code for upstream/last8 and actual checkout code for fix."""
-    is_fix = version == "fix"
+    is_fix = version in FIX_VERSIONS
     _copy_source(target, upstream=not is_fix)
     previous = _server_modules()
     for name in previous:
@@ -121,6 +123,8 @@ def _load(version: str, root: Path, is_fix: bool):
     service.utc_now = store.utc_now = lambda: FIXED_NOW
     get_timezone_store().set_timezone("UTC")
     roster = get_agent_roster()
+    if version in REFORM_VERSIONS:
+        runtime.InteractionAgentRuntime.REFORMULATE_SEARCH = True
     if version == "last8":
         # Only roster presentation changes in this baseline. Dispatch remains upstream.
         from html import escape

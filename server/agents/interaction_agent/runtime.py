@@ -1,10 +1,11 @@
 """Interaction Agent Runtime - handles LLM calls for user and agent turns."""
 
 import json
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from ..agent_ranking import RecentContext
+from ..agent_ranking import RecentContext, keywords
 from ..dispatch import Dispatch, DispatchEvent
 from .agent import build_system_prompt, prepare_message_with_history
 from .tools import DISPATCH_ACTIONS, ToolResult, get_tool_schemas, handle_tool_call
@@ -12,6 +13,14 @@ from ...config import get_settings
 from ...services.conversation import get_conversation_log, get_working_memory_log
 from ...openrouter_client import request_chat_completion
 from ...logging_config import logger
+
+
+SEARCH_REFORMULATION = (
+    "When looking for existing work, if search results are related but none clearly matches the user's "
+    "description, run one more search with different words, such as a synonym, a trade term, or a "
+    "more precise description. A related result is insufficient to dispatch. If the second search "
+    "still has no clear match, ask the user to clarify."
+)
 
 
 @dataclass
@@ -50,6 +59,7 @@ class InteractionAgentRuntime:
     """Manages the interaction agent's request processing."""
 
     MAX_TOOL_ITERATIONS = 8
+    REFORMULATE_SEARCH = False
 
     # Initialize interaction agent runtime with settings and service dependencies
     def __init__(self) -> None:
@@ -60,6 +70,10 @@ class InteractionAgentRuntime:
         self.conversation_log = get_conversation_log()
         self.working_memory_log = get_working_memory_log()
         self.tool_schemas = get_tool_schemas()
+        if self.REFORMULATE_SEARCH:
+            self.tool_schemas = deepcopy(self.tool_schemas)
+            search = next(schema["function"] for schema in self.tool_schemas if schema["function"]["name"] == "search_agents")
+            search["description"] += " " + SEARCH_REFORMULATION
 
         if not self.api_key:
             raise ValueError(
@@ -178,6 +192,9 @@ class InteractionAgentRuntime:
         roster_bytes = len((opening + inner + closing).encode("utf-8"))
         search_reply_bytes = 0
         search_budget_reached = False
+        search_queries: set[frozenset[str]] = set()
+        if self.REFORMULATE_SEARCH:
+            system_prompt += "\n\n" + SEARCH_REFORMULATION
         for iteration in range(self.MAX_TOOL_ITERATIONS):
             remaining = self.MAX_TOOL_ITERATIONS - iteration - 1
             summary.routing_context_bytes += roster_bytes + search_reply_bytes
@@ -220,14 +237,18 @@ class InteractionAgentRuntime:
                     name = tool_call.arguments.get(name_key)
                     dispatch = Dispatch(events, name if isinstance(name, str) else None, action)
 
-                if is_search and remaining < 2:
+                if is_search and (remaining < 2 or len(search_queries) >= 2):
                     search_budget_reached = True
-                    result = ToolResult(success=False, payload={
-                        "message": "Search budget reached. Dispatch to a found agent, or ask the "
-                                   "user for a detail to use a narrower query.",
-                    })
+                    message = (
+                        "Two different searches are complete. Dispatch to a clear match or ask the user."
+                        if len(search_queries) >= 2 else
+                        "Search budget reached. Dispatch to a found agent, or ask the user for a detail to use a narrower query."
+                    )
+                    result = ToolResult(success=False, payload={"message": message})
                 else:
                     result = self._execute_tool(tool_call, dispatch=dispatch)
+                    if is_search and self.REFORMULATE_SEARCH and result.success:
+                        search_queries.add(frozenset(keywords(tool_call.arguments["query"])))
 
                 if result.user_message:
                     summary.user_messages.append(result.user_message)

@@ -12,6 +12,7 @@ from pathlib import Path
 from .offline import FIXTURES, evaluate, markdown, result_json
 
 ROOT = Path(__file__).resolve().parents[1]
+CASE_GROUPS = {"all", "pilot", "search_rescue", "search_rescue_heldout"}
 PILOT_CASES = (
     "pause_sump_pump", "pause_alice_orthotics", "resume_mahjong_dues",
     "landlord_threads_no_overlap", "alice_childcare_invoice", "kayak_waiver_reply",
@@ -46,12 +47,13 @@ def _case_selectors(requested):
     return [token.strip() for value in requested for token in value.split(",")]
 
 
-def _select_cases(requested, cases, rescue_cases=()):
-    by_id = {case["case_id"]: case for case in [*cases, *rescue_cases]}
+def _select_cases(requested, cases, rescue_cases=(), heldout_cases=()):
+    by_id = {case["case_id"]: case for case in [*cases, *rescue_cases, *heldout_cases]}
     groups = {
         "all": [case["case_id"] for case in cases],
         "pilot": PILOT_CASES,
         "search_rescue": [case["case_id"] for case in rescue_cases],
+        "search_rescue_heldout": [case["case_id"] for case in heldout_cases],
     }
     ids = [case_id for key in _case_selectors(requested) for case_id in groups.get(key, (key,))]
     if len(ids) != len(set(ids)):
@@ -66,7 +68,7 @@ def _live_run_label(requested, cases, model, versions, sizes, runs):
     from .trials import case_fingerprint, source_fingerprint
 
     selectors = _case_selectors(requested)
-    case_set = "-".join(selectors) if set(selectors) <= {"all", "pilot", "search_rescue"} else "custom"
+    case_set = "-".join(selectors) if set(selectors) <= CASE_GROUPS else "custom"
     identity = ([case_fingerprint(case) for case in cases], source_fingerprint(), model, versions, sizes, runs)
     digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()[:12]
     return f"{case_set}-{digest}"
@@ -75,18 +77,19 @@ def _live_run_label(requested, cases, model, versions, sizes, runs):
 def _live(args, sha: str, parser):
     from .calibration import Calibration
     from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
-    from .search_rescue import FIXTURES as RESCUE_FIXTURES
+    from .search_rescue import FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
 
     fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
     rescue_fixtures = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
+    heldout_fixtures = json.loads(HELDOUT_FIXTURES.read_text(encoding="utf-8"))
     versions = tuple(version.strip() for version in args.versions.split(","))
     try:
-        cases = _select_cases(args.cases, fixtures["cases"], rescue_fixtures["cases"])
+        cases = _select_cases(args.cases, fixtures["cases"], rescue_fixtures["cases"], heldout_fixtures["cases"])
         sizes = tuple(int(value) for value in args.sizes.split(","))
     except ValueError as exc:
         parser.error(str(exc))
     if len(versions) != len(set(versions)) or any(version not in VERSIONS for version in versions):
-        parser.error("Versions must be a unique list drawn from upstream,last8,fix")
+        parser.error(f"Versions must be a unique list drawn from {','.join(VERSIONS)}")
     if len(sizes) != len(set(sizes)) or any(size < 2 or size > 2000 for size in sizes) or args.runs < 1:
         parser.error("Choose unique sizes between 2 and 2000 and a positive run count")
     if args.jobs < 1:
@@ -110,7 +113,7 @@ def _live(args, sha: str, parser):
                 json.loads(args.calibrate_from.read_text(encoding="utf-8")),
                 json.loads(args.calibration_reference.read_text(encoding="utf-8")),
             )
-            if calibration.model != args.model or not set(versions) <= {version for version, _ in calibration.rates}:
+            if calibration.model != args.model or not all(calibration.covers(version) for version in versions):
                 raise ValueError("Calibration must cover the requested model and versions")
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
@@ -150,6 +153,9 @@ def _live(args, sha: str, parser):
     report.update(source_sha=sha, fixture_version=fixtures["version"], case_set=_case_selectors(args.cases))
     if report["search_rescue"]["by_case"]:
         report["search_rescue"]["fixture_version"] = rescue_fixtures["version"]
+        heldout_ids = {case["case_id"] for case in heldout_fixtures["cases"]}
+        if heldout_ids.intersection(case["case_id"] for case in cases):
+            report["search_rescue"]["heldout_fixture_version"] = heldout_fixtures["version"]
     _write(stem, result_json(report), live_markdown(report), results=journal.parent)
     print(live_overview(report), end="")
 
@@ -173,13 +179,16 @@ def _audit(args, parser):
 
 def _regrade(source):
     from .regrade import regrade_markdown, regrade_report
-    from .search_rescue import FIXTURES as RESCUE_FIXTURES
+    from .search_rescue import FIXTURES as RESCUE_FIXTURES, HELDOUT_FIXTURES
 
     saved = json.loads(source.read_text(encoding="utf-8"))
     cases = json.loads(FIXTURES.read_text(encoding="utf-8"))["cases"]
     rescue = json.loads(RESCUE_FIXTURES.read_text(encoding="utf-8"))
     if saved.get("search_rescue", {}).get("fixture_version") == rescue["version"]:
         cases.extend(rescue["cases"])
+    heldout = json.loads(HELDOUT_FIXTURES.read_text(encoding="utf-8"))
+    if saved.get("search_rescue", {}).get("heldout_fixture_version") == heldout["version"]:
+        cases.extend(heldout["cases"])
     report = regrade_report(saved, cases, source.name)
     table = regrade_markdown(report)
     # Compact each decision so large traces produce small regrades.
@@ -197,7 +206,7 @@ def main() -> None:
     offline.add_argument("--experiments", action="store_true")
     live = modes.add_parser("live")
     live.add_argument("--model", required=True)
-    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, search_rescue, or case IDs")
+    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, search_rescue, search_rescue_heldout, or case IDs")
     live.add_argument("--versions", default="upstream,last8,fix")
     live.add_argument("--sizes", default="2,10,100,500")
     live.add_argument("--runs", type=int, default=1)

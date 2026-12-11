@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from .experiments import target_name
 from .offline import padded_world
-from .sandbox import seed_world, snapshot
+from .sandbox import FIX_VERSIONS, seed_world, snapshot
 from .scenario import EXECUTION_PROTOCOL, ScriptedExecutor, ScriptedModel, grade
 from .search_rescue import (
     assert_target_hidden, grade_rescue, hold_out_upstream, is_rescue, observed_pages,
@@ -18,7 +18,7 @@ from .search_rescue import (
 )
 from .trials import run_matrix
 
-VERSIONS = ("upstream", "last8", "fix")
+VERSIONS = ("upstream", "last8", *FIX_VERSIONS)
 
 
 @dataclass(frozen=True)
@@ -312,6 +312,7 @@ def summarize(rows, versions, model, budget, *, dry_run):
     for row in standard:
         grouped[row["case_id"], row["size"], row["version"]].append(row)
     summaries = []
+    before, after = ("upstream", "fix") if "upstream" in versions else ("fix", "fix_reform")
     for case_id, size in dict.fromkeys((row["case_id"], row["size"]) for row in standard):
         metrics = {}
         for version in versions:
@@ -323,7 +324,7 @@ def summarize(rows, versions, model, budget, *, dry_run):
         summaries.append({
             "case_id": case_id, "size": size, "versions": metrics,
             "change": {
-                metric: _disposition(metrics.get("upstream", {}).get(metric), metrics.get("fix", {}).get(metric))
+                metric: _disposition(metrics.get(before, {}).get(metric), metrics.get(after, {}).get(metric))
                 for metric in ("routing", "outcome")
             },
         })
