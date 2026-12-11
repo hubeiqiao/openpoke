@@ -230,7 +230,7 @@ def result_json(report: dict) -> str:
     """Keep each aggregate and per-case record on a single readable line."""
     sections = []
     for key, value in report.items():
-        if key in {"by_type", "by_case"}:
+        if isinstance(value, list) and key in {"by_type", "by_case", "metrics", "misses", "cases", "trials"}:
             records = ",\n".join(f"    {json.dumps(row, ensure_ascii=False)}" for row in value)
             sections.append(f'  "{key}": [\n{records}\n  ]')
         else:

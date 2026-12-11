@@ -92,14 +92,21 @@ def _evidence_selection(
     terms = _ranking.keywords(query)
     reminders = []
     if evidence:
+        scored = []
         for reminder in world["reminders"]:
             if reminder.get("status", "active") not in {"active", "paused"}:
                 continue
             score = len(terms & _ranking.keywords(reminder["payload"][:4096]))
             if score:
-                reminders.append(_ranking.ReminderMatch(
-                    reminder["owner"], reminder["payload"][:120], score
-                ))
+                scored.append((score, reminder))
+        owners = set()
+        for score, reminder in sorted(scored, key=lambda item: (-item[0], item[1]["id"])):
+            owner = reminder["owner"]
+            if owner not in owners:
+                owners.add(owner)
+                reminders.append(_ranking.ReminderMatch(owner, reminder["payload"][:120], score))
+                if len(reminders) == 32:
+                    break
     ranked = _ranking.rank_agents(entries, query, reminders, tuple(recent))
     block, names = _ranking.render_candidates(ranked, k, max_bytes)
     # The baseline measures the contents between opening and closing tags.

@@ -1,32 +1,129 @@
-"""Command-line entry point for the deterministic roster evaluation."""
+"""Command-line entry point for OpenPoke routing evaluation."""
 
 import argparse
+import asyncio
+import json
+import math
+import os
 import subprocess
 from pathlib import Path
 
-from .offline import evaluate, markdown, result_json
+from .offline import FIXTURES, evaluate, markdown, result_json
 
 ROOT = Path(__file__).resolve().parents[1]
+PILOT_CASES = (
+    "pause_sump_pump", "pause_alice_orthotics", "resume_mahjong_dues",
+    "landlord_threads_no_overlap", "alice_childcare_invoice", "kayak_waiver_reply",
+    "new_alice_volunteer_request", "new_bike_tuneup",
+    "ambiguous_alice_form", "ambiguous_dentist_reminder",
+)
+
+
+def _write(stem: str, data: str, table: str) -> None:
+    results = ROOT / "evals" / "results"
+    results.mkdir(exist_ok=True)
+    for extension, content in (("json", data), ("md", table)):
+        path = results / f"{stem}.{extension}"
+        path.write_text(content, encoding="utf-8")
+        print(f"Wrote {path.relative_to(ROOT)}")
+
+
+def _offline(sha: str, experiments: bool):
+    if experiments:
+        from .experiments import evaluate_experiments, experiment_markdown, experiment_overview
+
+        report = evaluate_experiments(sha)
+        _write(f"offline-experiments-{sha}", result_json(report), experiment_markdown(report))
+        print(experiment_overview(report), end="")
+    else:
+        report = evaluate(sha)
+        table = markdown(report)
+        _write(f"offline-{sha}", result_json(report), table)
+        print(table, end="")
+
+
+def _select_cases(requested, cases):
+    by_id = {case["case_id"]: case for case in cases}
+    if requested == ["all"]:
+        return cases
+    ids = PILOT_CASES if requested == ["pilot"] else tuple(
+        case_id.strip() for value in requested for case_id in value.split(",")
+    )
+    if len(ids) != len(set(ids)):
+        raise ValueError("Case IDs must be unique")
+    try:
+        return [by_id[case_id] for case_id in ids]
+    except KeyError as exc:
+        raise ValueError(f"Unknown case: {exc.args[0]}") from None
+
+
+def _live(args, sha: str, parser):
+    from .live import VERSIONS, Price, cost_line, estimate, live_markdown, live_overview, run_matrix, summarize
+
+    fixtures = json.loads(FIXTURES.read_text(encoding="utf-8"))
+    versions = tuple(version.strip() for version in args.versions.split(","))
+    try:
+        cases = _select_cases(args.cases, fixtures["cases"])
+        sizes = tuple(int(value) for value in args.sizes.split(","))
+    except ValueError as exc:
+        parser.error(str(exc))
+    if len(versions) != len(set(versions)) or any(version not in VERSIONS for version in versions):
+        parser.error("Versions must be a unique list drawn from upstream,last8,fix")
+    if len(sizes) != len(set(sizes)) or any(size < 2 or size > 2000 for size in sizes) or args.runs < 1:
+        parser.error("Choose unique sizes between 2 and 2000 and a positive run count")
+    rates = args.input_price_per_million, args.output_price_per_million
+    if any(rate is not None for rate in rates) and not all(
+        rate is not None and math.isfinite(rate) and rate >= 0 for rate in rates
+    ):
+        parser.error("Supply both nonnegative USD prices per million tokens")
+    price = Price(*rates) if rates[0] is not None else None
+    if not (args.dry_run or args.estimate_only) and price is None:
+        parser.error("Live requests require both prices for the preflight estimate")
+
+    repeats = 1 if args.estimate_only or not args.dry_run else args.runs
+    scripted = asyncio.run(run_matrix(cases, versions, sizes, repeats, args.model))
+    budget = estimate(scripted, price, args.runs if repeats == 1 else 1)
+    if args.estimate_only or not args.dry_run:
+        print(cost_line(args.model, budget), flush=True)
+        print("Estimate uses scripted serialized UTF-8 sizes at four bytes per token. Prices are unverified.", flush=True)
+    if args.estimate_only:
+        return
+    rows = scripted
+    if not args.dry_run:
+        # This branch is entered only for a deliberate provider run. It never loads .env.
+        key = os.environ.get("OPENROUTER_API_KEY")
+        if not key:
+            parser.error("Set OPENROUTER_API_KEY for a provider run, or use --dry-run")
+        rows = asyncio.run(run_matrix(cases, versions, sizes, args.runs, args.model, api_key=key))
+    report = summarize(rows, versions, args.model, budget, dry_run=args.dry_run)
+    report.update(source_sha=sha, fixture_version=fixtures["version"])
+    suffix = "dry" if args.dry_run else "provider"
+    _write(f"live-{suffix}-{sha}", result_json(report), live_markdown(report))
+    print(live_overview(report), end="")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["offline"])
-    parser.parse_args()
+    modes = parser.add_subparsers(dest="mode", required=True)
+    offline = modes.add_parser("offline")
+    offline.add_argument("--experiments", action="store_true")
+    live = modes.add_parser("live")
+    live.add_argument("--model", required=True)
+    live.add_argument("--cases", nargs="+", default=["all"], help="all, pilot, or case IDs")
+    live.add_argument("--versions", default="upstream,last8,fix")
+    live.add_argument("--sizes", default="2,10,100,500")
+    live.add_argument("--runs", type=int, default=1)
+    live.add_argument("--dry-run", action="store_true")
+    live.add_argument("--estimate-only", action="store_true")
+    live.add_argument("--input-price-per-million", type=float)
+    live.add_argument("--output-price-per-million", type=float)
+    args = parser.parse_args()
 
-    sha = subprocess.check_output(
-        ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True
-    ).strip()
-    report = evaluate(sha)
-    table = markdown(report)
-    results = ROOT / "evals" / "results"
-    results.mkdir(exist_ok=True)
-    for extension, content in (("json", result_json(report)), ("md", table)):
-        path = results / f"offline-{sha}.{extension}"
-        path.write_text(content, encoding="utf-8")
-        print(f"Wrote {path.relative_to(ROOT)}")
-    print()
-    print(table, end="")
+    sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+    if args.mode == "offline":
+        _offline(sha, args.experiments)
+    else:
+        _live(args, sha, live)
 
 
 if __name__ == "__main__":

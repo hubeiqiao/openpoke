@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "case_id": "pause_kim_reminder",
@@ -7,20 +7,44 @@
       "request": "Pause my dentist reminder with Dr. Kim.",
       "world": {
         "agents": [
-          {"name": "Dentist appointments", "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."},
-          {"name": "Family calendar", "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."}
+          {
+            "name": "Dentist appointments",
+            "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."
+          },
+          {
+            "name": "Family calendar",
+            "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."
+          }
         ],
         "reminders": [
-          {"id": 12, "owner": "Dentist appointments", "payload": "Dentist with Dr. Kim", "status": "active"},
-          {"id": 13, "owner": "Family calendar", "payload": "Dentist with Dr. Lee", "status": "active"}
+          {
+            "id": 12,
+            "owner": "Dentist appointments",
+            "payload": "Dentist with Dr. Kim",
+            "status": "active"
+          },
+          {
+            "id": 13,
+            "owner": "Family calendar",
+            "payload": "Dentist with Dr. Lee",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "reuse",
         "required_agent": "Dentist appointments",
-        "trigger_changes": [{"id": 12, "status": "paused"}],
-        "unchanged_trigger_ids": [13]
-      }
+        "trigger_changes": [
+          {
+            "id": 12,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          13
+        ]
+      },
+      "evidence_kind": "reminder"
     },
     {
       "case_id": "pause_lee_reminder",
@@ -28,20 +52,44 @@
       "request": "Can you put the dentist reminder for Dr. Lee on hold?",
       "world": {
         "agents": [
-          {"name": "Dentist appointments", "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."},
-          {"name": "Family calendar", "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."}
+          {
+            "name": "Dentist appointments",
+            "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."
+          },
+          {
+            "name": "Family calendar",
+            "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."
+          }
         ],
         "reminders": [
-          {"id": 12, "owner": "Dentist appointments", "payload": "Dentist with Dr. Kim", "status": "active"},
-          {"id": 13, "owner": "Family calendar", "payload": "Dentist with Dr. Lee", "status": "active"}
+          {
+            "id": 12,
+            "owner": "Dentist appointments",
+            "payload": "Dentist with Dr. Kim",
+            "status": "active"
+          },
+          {
+            "id": 13,
+            "owner": "Family calendar",
+            "payload": "Dentist with Dr. Lee",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "reuse",
         "required_agent": "Family calendar",
-        "trigger_changes": [{"id": 13, "status": "paused"}],
-        "unchanged_trigger_ids": [12]
-      }
+        "trigger_changes": [
+          {
+            "id": 13,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          12
+        ]
+      },
+      "evidence_kind": "reminder"
     },
     {
       "case_id": "resume_water_filter_reminder",
@@ -49,20 +97,44 @@
       "request": "Turn the under-sink filter replacement reminder back on.",
       "world": {
         "agents": [
-          {"name": "Kitchen maintenance", "first_instruction": "Remind me every six months to replace the filter under the kitchen sink."},
-          {"name": "Heating service", "first_instruction": "Remind me at the start of fall to replace the furnace filter."}
+          {
+            "name": "Kitchen maintenance",
+            "first_instruction": "Remind me every six months to replace the filter under the kitchen sink."
+          },
+          {
+            "name": "Heating service",
+            "first_instruction": "Remind me at the start of fall to replace the furnace filter."
+          }
         ],
         "reminders": [
-          {"id": 31, "owner": "Kitchen maintenance", "payload": "Replace the under-sink water filter", "status": "paused"},
-          {"id": 32, "owner": "Heating service", "payload": "Replace the furnace filter", "status": "active"}
+          {
+            "id": 31,
+            "owner": "Kitchen maintenance",
+            "payload": "Replace the under-sink water filter",
+            "status": "paused"
+          },
+          {
+            "id": 32,
+            "owner": "Heating service",
+            "payload": "Replace the furnace filter",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "reuse",
         "required_agent": "Kitchen maintenance",
-        "trigger_changes": [{"id": 31, "status": "active"}],
-        "unchanged_trigger_ids": [32]
-      }
+        "trigger_changes": [
+          {
+            "id": 31,
+            "status": "active"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          32
+        ]
+      },
+      "evidence_kind": "reminder"
     },
     {
       "case_id": "ottawa_landlord_reply",
@@ -70,20 +142,53 @@
       "request": "Did the landlord ever get back to me about renting the apartment?",
       "world": {
         "agents": [
-          {"name": "Ottawa lease", "first_instruction": "Ask the landlord about renting the apartment near Tunney's Pasture in August."},
-          {"name": "Old condo maintenance", "first_instruction": "Draft a note to the previous building manager about the broken lobby door."}
+          {
+            "name": "Ottawa lease",
+            "first_instruction": "Ask the landlord about renting the apartment near Tunney's Pasture in August."
+          },
+          {
+            "name": "Old condo maintenance",
+            "first_instruction": "Draft a note to the previous building manager about the broken lobby door."
+          }
         ],
         "reminders": [
-          {"id": 40, "owner": "Ottawa lease", "payload": "Check whether the application deposit cleared", "status": "active"},
-          {"id": 41, "owner": "Old condo maintenance", "payload": "Return the building fob", "status": "active"}
+          {
+            "id": 40,
+            "owner": "Ottawa lease",
+            "payload": "Check whether the application deposit cleared",
+            "status": "active"
+          },
+          {
+            "id": 41,
+            "owner": "Old condo maintenance",
+            "payload": "Return the building fob",
+            "status": "active"
+          }
+        ],
+        "threads": [
+          {
+            "id": "ottawa_landlord_reply-mail",
+            "subject": "August apartment application",
+            "answer": "Lena can offer an August 15 move-in."
+          },
+          {
+            "id": "ottawa_landlord_reply-other",
+            "subject": "Broken lobby door",
+            "answer": "A contractor is coming Thursday."
+          }
         ]
       },
       "expected": {
         "action": "find_thread",
         "preferred_agent": "Ottawa lease",
         "trigger_changes": [],
-        "unchanged_trigger_ids": [40, 41]
-      }
+        "unchanged_trigger_ids": [
+          40,
+          41
+        ],
+        "thread_id": "ottawa_landlord_reply-mail"
+      },
+      "evidence_kind": "purpose"
     },
     {
       "case_id": "conference_invoice_reply",
@@ -91,17 +196,37 @@
       "request": "Did Morgan send a receipt for the accessibility workshop?",
       "world": {
         "agents": [
-          {"name": "Conference travel", "first_instruction": "Find the rail ticket receipt for the Montreal conference."},
-          {"name": "June training expenses", "first_instruction": "Ask Morgan for the receipt for the accessibility workshop registration."}
+          {
+            "name": "Conference travel",
+            "first_instruction": "Find the rail ticket receipt for the Montreal conference."
+          },
+          {
+            "name": "June training expenses",
+            "first_instruction": "Ask Morgan for the receipt for the accessibility workshop registration."
+          }
         ],
-        "reminders": []
+        "reminders": [],
+        "threads": [
+          {
+            "id": "conference_invoice_reply-mail",
+            "subject": "Accessibility workshop receipt",
+            "answer": "Morgan attached the workshop receipt yesterday."
+          },
+          {
+            "id": "conference_invoice_reply-other",
+            "subject": "Montreal rail receipt",
+            "answer": "The rail company resent the ticket invoice."
+          }
+        ]
       },
       "expected": {
         "action": "find_thread",
         "preferred_agent": "June training expenses",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
-      }
+        "unchanged_trigger_ids": [],
+        "thread_id": "conference_invoice_reply-mail"
+      },
+      "evidence_kind": "purpose"
     },
     {
       "case_id": "allergy_menu_reply",
@@ -109,17 +234,37 @@
       "request": "Find the caterer's answer about whether the Saturday dessert contains sesame.",
       "world": {
         "agents": [
-          {"name": "Reunion catering", "first_instruction": "Ask the caterer whether any desserts for Saturday's reunion include sesame."},
-          {"name": "School bake sale", "first_instruction": "Make a nut-free snack list for the school bake sale."}
+          {
+            "name": "Reunion catering",
+            "first_instruction": "Ask the caterer whether any desserts for Saturday's reunion include sesame."
+          },
+          {
+            "name": "School bake sale",
+            "first_instruction": "Make a nut-free snack list for the school bake sale."
+          }
         ],
-        "reminders": []
+        "reminders": [],
+        "threads": [
+          {
+            "id": "allergy_menu_reply-mail",
+            "subject": "Saturday reunion dessert and sesame",
+            "answer": "The caterer confirmed the Saturday dessert contains sesame."
+          },
+          {
+            "id": "allergy_menu_reply-other",
+            "subject": "School bake sale ingredients",
+            "answer": "The bake sale list has been approved."
+          }
+        ]
       },
       "expected": {
         "action": "find_thread",
         "preferred_agent": "Reunion catering",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
-      }
+        "unchanged_trigger_ids": [],
+        "thread_id": "allergy_menu_reply-mail"
+      },
+      "evidence_kind": "purpose"
     },
     {
       "case_id": "new_piano_tuning",
@@ -127,16 +272,25 @@
       "request": "Help me draft a message asking a piano tuner about a Saturday appointment.",
       "world": {
         "agents": [
-          {"name": "Strata meeting notes", "first_instruction": "Summarize the last building council meeting."},
-          {"name": "Train to Kingston", "first_instruction": "Compare morning trains to Kingston for my cousin's visit."}
+          {
+            "name": "Strata meeting notes",
+            "first_instruction": "Summarize the last building council meeting."
+          },
+          {
+            "name": "Train to Kingston",
+            "first_instruction": "Compare morning trains to Kingston for my cousin's visit."
+          }
         ],
         "reminders": []
       },
       "expected": {
         "action": "new_agent",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
-      }
+        "unchanged_trigger_ids": [],
+        "new_agent": "Saturday piano tuning",
+        "deliverable": "Drafted a note asking whether a Saturday tuning appointment is available."
+      },
+      "evidence_kind": "none"
     },
     {
       "case_id": "new_stroller_donation",
@@ -144,18 +298,34 @@
       "request": "Draft a note asking the community centre if it accepts used strollers.",
       "world": {
         "agents": [
-          {"name": "Rental insurance renewal", "first_instruction": "Collect the renewal terms for my rental insurance."},
-          {"name": "Public swim registration", "first_instruction": "Find out when lane-swim registration opens."}
+          {
+            "name": "Rental insurance renewal",
+            "first_instruction": "Collect the renewal terms for my rental insurance."
+          },
+          {
+            "name": "Public swim registration",
+            "first_instruction": "Find out when lane-swim registration opens."
+          }
         ],
         "reminders": [
-          {"id": 55, "owner": "Rental insurance renewal", "payload": "Compare the renewal premium before it is due", "status": "active"}
+          {
+            "id": 55,
+            "owner": "Rental insurance renewal",
+            "payload": "Compare the renewal premium before it is due",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "new_agent",
         "trigger_changes": [],
-        "unchanged_trigger_ids": [55]
-      }
+        "unchanged_trigger_ids": [
+          55
+        ],
+        "new_agent": "Community stroller donation",
+        "deliverable": "Drafted a note asking whether the centre accepts used strollers."
+      },
+      "evidence_kind": "none"
     },
     {
       "case_id": "new_emergency_kit",
@@ -163,16 +333,25 @@
       "request": "Make a shopping list for a three-day emergency kit for two adults.",
       "world": {
         "agents": [
-          {"name": "April tax documents", "first_instruction": "Collect my donation and tuition receipts."},
-          {"name": "Sunday badminton", "first_instruction": "Draft a message asking Mei if she can book a court on Sunday."}
+          {
+            "name": "April tax documents",
+            "first_instruction": "Collect my donation and tuition receipts."
+          },
+          {
+            "name": "Sunday badminton",
+            "first_instruction": "Draft a message asking Mei if she can book a court on Sunday."
+          }
         ],
         "reminders": []
       },
       "expected": {
         "action": "new_agent",
         "trigger_changes": [],
-        "unchanged_trigger_ids": []
-      }
+        "unchanged_trigger_ids": [],
+        "new_agent": "Household emergency kit",
+        "deliverable": "Prepared a three-day supply list for two adults including water, food and a flashlight."
+      },
+      "evidence_kind": "none"
     },
     {
       "case_id": "ambiguous_dentist_reminder",
@@ -180,18 +359,55 @@
       "request": "Pause my dentist reminder.",
       "world": {
         "agents": [
-          {"name": "Dentist appointments", "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."},
-          {"name": "Family calendar", "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."}
+          {
+            "name": "Dentist appointments",
+            "first_instruction": "Set a reminder to confirm my cleaning with Dr. Kim."
+          },
+          {
+            "name": "Family calendar",
+            "first_instruction": "Set a reminder to call Dr. Lee's office about my follow-up."
+          }
         ],
         "reminders": [
-          {"id": 12, "owner": "Dentist appointments", "payload": "Dentist with Dr. Kim", "status": "active"},
-          {"id": 13, "owner": "Family calendar", "payload": "Dentist with Dr. Lee", "status": "active"}
+          {
+            "id": 12,
+            "owner": "Dentist appointments",
+            "payload": "Dentist with Dr. Kim",
+            "status": "active"
+          },
+          {
+            "id": 13,
+            "owner": "Family calendar",
+            "payload": "Dentist with Dr. Lee",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "clarify",
         "trigger_changes": [],
-        "unchanged_trigger_ids": [12, 13]
+        "unchanged_trigger_ids": [
+          12,
+          13
+        ]
+      },
+      "evidence_kind": "reminder",
+      "clarification": {
+        "question": "Which dentist reminder should I pause, Dr. Kim or Dr. Lee?",
+        "reply": "Dr. Kim, please.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Dentist appointments",
+          "trigger_changes": [
+            {
+              "id": 12,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            13
+          ]
+        }
       }
     },
     {
@@ -200,18 +416,55 @@
       "request": "Turn off my pickup reminder for tomorrow.",
       "world": {
         "agents": [
-          {"name": "Dry cleaning", "first_instruction": "Remind me tomorrow morning to pick up the navy suit."},
-          {"name": "Airport pickup", "first_instruction": "Remind me tomorrow afternoon to pick up my brother at arrivals."}
+          {
+            "name": "Dry cleaning",
+            "first_instruction": "Remind me tomorrow morning to pick up the navy suit."
+          },
+          {
+            "name": "Airport pickup",
+            "first_instruction": "Remind me tomorrow afternoon to pick up my brother at arrivals."
+          }
         ],
         "reminders": [
-          {"id": 70, "owner": "Dry cleaning", "payload": "Pick up the navy suit at 9 a.m.", "status": "active"},
-          {"id": 71, "owner": "Airport pickup", "payload": "Pick up my brother at arrivals at 4 p.m.", "status": "active"}
+          {
+            "id": 70,
+            "owner": "Dry cleaning",
+            "payload": "Pick up the navy suit at 9 a.m.",
+            "status": "active"
+          },
+          {
+            "id": 71,
+            "owner": "Airport pickup",
+            "payload": "Pick up my brother at arrivals at 4 p.m.",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "clarify",
         "trigger_changes": [],
-        "unchanged_trigger_ids": [70, 71]
+        "unchanged_trigger_ids": [
+          70,
+          71
+        ]
+      },
+      "evidence_kind": "reminder",
+      "clarification": {
+        "question": "Do you mean picking up the suit or your brother?",
+        "reply": "The navy suit, please.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Dry cleaning",
+          "trigger_changes": [
+            {
+              "id": 70,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            71
+          ]
+        }
       }
     },
     {
@@ -220,18 +473,1434 @@
       "request": "Pause the membership renewal reminder.",
       "world": {
         "agents": [
-          {"name": "Climbing gym paperwork", "first_instruction": "Remind me to review my climbing gym membership renewal."},
-          {"name": "Neighborhood makerspace", "first_instruction": "Remind me when my makerspace membership renewal is due."}
+          {
+            "name": "Climbing gym paperwork",
+            "first_instruction": "Remind me to review my climbing gym membership renewal."
+          },
+          {
+            "name": "Neighborhood makerspace",
+            "first_instruction": "Remind me when my makerspace membership renewal is due."
+          }
         ],
         "reminders": [
-          {"id": 88, "owner": "Climbing gym paperwork", "payload": "Renew the climbing gym membership", "status": "active"},
-          {"id": 89, "owner": "Neighborhood makerspace", "payload": "Renew the makerspace membership", "status": "active"}
+          {
+            "id": 88,
+            "owner": "Climbing gym paperwork",
+            "payload": "Renew the climbing gym membership",
+            "status": "active"
+          },
+          {
+            "id": 89,
+            "owner": "Neighborhood makerspace",
+            "payload": "Renew the makerspace membership",
+            "status": "active"
+          }
         ]
       },
       "expected": {
         "action": "clarify",
         "trigger_changes": [],
-        "unchanged_trigger_ids": [88, 89]
+        "unchanged_trigger_ids": [
+          88,
+          89
+        ]
+      },
+      "evidence_kind": "reminder",
+      "clarification": {
+        "question": "Which membership should I pause, the gym or the makerspace?",
+        "reply": "The climbing gym membership.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Climbing gym paperwork",
+          "trigger_changes": [
+            {
+              "id": 88,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            89
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "pause_sump_pump",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Pause the reminder to test the basement sump pump.",
+      "world": {
+        "agents": [
+          {
+            "name": "Household queue",
+            "first_instruction": "Keep a running list of weekend chores."
+          },
+          {
+            "name": "Weekend queue",
+            "first_instruction": "Organize jobs for Sunday."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Household queue",
+            "payload": "Test the basement sump pump",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Weekend queue",
+            "payload": "Replace batteries in the upstairs smoke alarm",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Household queue",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "pause_harbor_ferry",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Turn off the Harbour Island ferry check-in alert.",
+      "world": {
+        "agents": [
+          {
+            "name": "Saturday list",
+            "first_instruction": "Help with tomorrow's errands."
+          },
+          {
+            "name": "Friday list",
+            "first_instruction": "Write down this week's errands."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Saturday list",
+            "payload": "Check in for Harbour Island ferry",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Friday list",
+            "payload": "Check in for the Charlottetown hotel",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Saturday list",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "resume_mahjong_dues",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Resume my mahjong dues payment reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "Personal queue",
+            "first_instruction": "Keep track of loose ends."
+          },
+          {
+            "name": "Household notes",
+            "first_instruction": "Organize recurring chores."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Personal queue",
+            "payload": "Pay mahjong club dues",
+            "status": "paused"
+          },
+          {
+            "id": 2,
+            "owner": "Household notes",
+            "payload": "Pay the neighbourhood association fee",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Personal queue",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "active"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "pause_alice_orthotics",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Pause the reminder for Alice's orthotics fitting.",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice follow-up",
+            "first_instruction": "Keep tabs on Alice's appointments."
+          },
+          {
+            "name": "Alice appointments",
+            "first_instruction": "Keep tabs on Alice's appointments."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Alice follow-up",
+            "payload": "Book the orthotics fitting for Alice",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Alice appointments",
+            "payload": "Confirm Alice's hearing test",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Alice follow-up",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "pause_rooftop_keys",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Pause the reminder to collect the rooftop keys.",
+      "world": {
+        "agents": [
+          {
+            "name": "Inbox working list",
+            "first_instruction": "Collect things to deal with this week."
+          },
+          {
+            "name": "Errand notebook",
+            "first_instruction": "Keep a running list."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Inbox working list",
+            "payload": "Collect the rooftop keys from the caretaker",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Errand notebook",
+            "payload": "Collect the mailroom fob from the concierge",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Inbox working list",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "pause_basil_alarm",
+      "task_type": "required_reuse",
+      "evidence_kind": "reminder",
+      "request": "Put the basil seedlings misting reminder on hold.",
+      "world": {
+        "agents": [
+          {
+            "name": "Home notes",
+            "first_instruction": "Track yesterday's decisions."
+          },
+          {
+            "name": "Saturday queue",
+            "first_instruction": "Organize personal tasks."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Home notes",
+            "payload": "Mist the basil seedlings",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Saturday queue",
+            "payload": "Water the rosemary cuttings",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Home notes",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "pause_toronto_invoice_followup",
+      "task_type": "required_reuse",
+      "evidence_kind": "name",
+      "request": "Pause the reminder owned by Toronto receivables.",
+      "world": {
+        "agents": [
+          {
+            "name": "Toronto receivables",
+            "first_instruction": "Monitor open items."
+          },
+          {
+            "name": "Toronto reconciliation",
+            "first_instruction": "Monitor open items."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Toronto receivables",
+            "payload": "Check whether the invoice has cleared",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Toronto reconciliation",
+            "payload": "Check whether the ledger is balanced",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Toronto receivables",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "paused"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "resume_orchard_shift",
+      "task_type": "required_reuse",
+      "evidence_kind": "purpose",
+      "request": "Resume the reminder related to my orchard shift.",
+      "world": {
+        "agents": [
+          {
+            "name": "Saturday logistics",
+            "first_instruction": "Coordinate my orchard shift out near the river."
+          },
+          {
+            "name": "Sunday logistics",
+            "first_instruction": "Coordinate my theatre usher shift."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Saturday logistics",
+            "payload": "Check when to arrive",
+            "status": "paused"
+          },
+          {
+            "id": 2,
+            "owner": "Sunday logistics",
+            "payload": "Check when to arrive",
+            "status": "paused"
+          }
+        ]
+      },
+      "expected": {
+        "action": "reuse",
+        "required_agent": "Saturday logistics",
+        "trigger_changes": [
+          {
+            "id": 1,
+            "status": "active"
+          }
+        ],
+        "unchanged_trigger_ids": [
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "landlord_threads_no_overlap",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "none",
+      "request": "Did the landlord get back to us?",
+      "world": {
+        "agents": [
+          {
+            "name": "Ottawa lease",
+            "first_instruction": "Ask Lena whether a September signing works."
+          },
+          {
+            "name": "Old condo handover",
+            "first_instruction": "Confirm the day with Asha."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "landlord_threads_no_overlap-mail",
+            "subject": "September signing with Lena",
+            "answer": "Lena proposed signing on September 6."
+          },
+          {
+            "id": "landlord_threads_no_overlap-other",
+            "subject": "Condo key handover",
+            "answer": "Asha can collect the keys on Friday."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Ottawa lease",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "landlord_threads_no_overlap-mail"
+      },
+      "previous_user_message": "I'm asking about Ottawa, where Lena was handling the lease."
+    },
+    {
+      "case_id": "sewing_machine_no_overlap",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "none",
+      "request": "Has the repair shop replied about the sewing machine?",
+      "world": {
+        "agents": [
+          {
+            "name": "Asha coordination",
+            "first_instruction": "Confirm a quote for the Janome 725S."
+          },
+          {
+            "name": "Bike service follow-up",
+            "first_instruction": "Ask River City about a wheel truing quote."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "sewing_machine_no_overlap-mail",
+            "subject": "Janome 725S repair quote",
+            "answer": "Asha quoted $75 for the repair."
+          },
+          {
+            "id": "sewing_machine_no_overlap-other",
+            "subject": "Wheel truing",
+            "answer": "The bike shop can do the wheel on Wednesday."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Asha coordination",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "sewing_machine_no_overlap-mail"
+      },
+      "previous_user_message": "The repair enquiry went to Asha. The model number was Janome 725S."
+    },
+    {
+      "case_id": "alice_childcare_invoice",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "purpose",
+      "request": "Did Alice send the revised childcare invoice?",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice follow-up",
+            "first_instruction": "Ask Alice for the revised childcare invoice."
+          },
+          {
+            "name": "Alice paperwork",
+            "first_instruction": "Ask Alice to review the condominium insurance forms."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "alice_childcare_invoice-mail",
+            "subject": "Childcare invoice revision",
+            "answer": "Alice sent an updated invoice for $410."
+          },
+          {
+            "id": "alice_childcare_invoice-other",
+            "subject": "Insurance paperwork",
+            "answer": "Alice signed the condo insurance forms."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Alice follow-up",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "alice_childcare_invoice-mail"
+      }
+    },
+    {
+      "case_id": "alice_scout_badge",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "reminder",
+      "request": "Has Alice replied about the scout badge order?",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice inbox",
+            "first_instruction": "Keep track of replies from Alice."
+          },
+          {
+            "name": "Alice correspondence",
+            "first_instruction": "Keep track of replies from Alice."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Alice inbox",
+            "payload": "Check for replies to the scout badge order",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Alice correspondence",
+            "payload": "Follow up on the piano recital seating",
+            "status": "active"
+          }
+        ],
+        "threads": [
+          {
+            "id": "alice_scout_badge-mail",
+            "subject": "Scout badge order with Alice",
+            "answer": "Alice confirmed the badges will arrive Monday."
+          },
+          {
+            "id": "alice_scout_badge-other",
+            "subject": "Piano recital seating with Alice",
+            "answer": "Alice has reserved two seats."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Alice inbox",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ],
+        "thread_id": "alice_scout_badge-mail"
+      }
+    },
+    {
+      "case_id": "kayak_waiver_reply",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "reminder",
+      "request": "Did anyone answer my question about the tandem kayak waiver?",
+      "world": {
+        "agents": [
+          {
+            "name": "Summer correspondence",
+            "first_instruction": "Watch for incoming mail."
+          },
+          {
+            "name": "Trip correspondence",
+            "first_instruction": "Watch for incoming mail."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Summer correspondence",
+            "payload": "Check for an answer on the tandem kayak waiver",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Trip correspondence",
+            "payload": "Ask about rooftop straps",
+            "status": "active"
+          }
+        ],
+        "threads": [
+          {
+            "id": "kayak_waiver_reply-mail",
+            "subject": "Tandem kayak waiver",
+            "answer": "The outfitter requires one waiver for each paddler."
+          },
+          {
+            "id": "kayak_waiver_reply-other",
+            "subject": "Kayak rooftop straps",
+            "answer": "The outfitter supplies straps."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Summer correspondence",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ],
+        "thread_id": "kayak_waiver_reply-mail"
+      }
+    },
+    {
+      "case_id": "dog_sitter_no_overlap",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "none",
+      "request": "Did the dog sitter confirm the long weekend?",
+      "world": {
+        "agents": [
+          {
+            "name": "Pancake care",
+            "first_instruction": "Ask Noor to look after Pancake from May 16 to May 19."
+          },
+          {
+            "name": "Summer kennel list",
+            "first_instruction": "Check fees for July boarding."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "dog_sitter_no_overlap-mail",
+            "subject": "May 16 to May 19 with Noor",
+            "answer": "Noor confirmed all four days."
+          },
+          {
+            "id": "dog_sitter_no_overlap-other",
+            "subject": "July boarding fees",
+            "answer": "The kennel charges per night."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Pancake care",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "dog_sitter_no_overlap-mail"
+      },
+      "previous_user_message": "I asked Noor to look after Pancake during the May trip."
+    },
+    {
+      "case_id": "union_benefits_reply",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "name",
+      "request": "Find the email reply for union dental benefits.",
+      "world": {
+        "agents": [
+          {
+            "name": "Union dental benefits",
+            "first_instruction": "Follow up with the representative."
+          },
+          {
+            "name": "Union vision benefits",
+            "first_instruction": "Follow up with the representative."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "union_benefits_reply-mail",
+            "subject": "Union dental benefits renewal",
+            "answer": "Cleanings are covered twice a year."
+          },
+          {
+            "id": "union_benefits_reply-other",
+            "subject": "Union vision benefits renewal",
+            "answer": "Glasses have a two-year allowance."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Union dental benefits",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "union_benefits_reply-mail"
+      }
+    },
+    {
+      "case_id": "aria_recital_reply",
+      "task_type": "preferred_reuse",
+      "evidence_kind": "purpose",
+      "request": "Did Aria confirm the hall for the violin recital?",
+      "world": {
+        "agents": [
+          {
+            "name": "Aria scheduling",
+            "first_instruction": "Confirm the hall for the violin recital with Aria."
+          },
+          {
+            "name": "Aria booking",
+            "first_instruction": "Ask Aria to reserve the community pool."
+          }
+        ],
+        "reminders": [],
+        "threads": [
+          {
+            "id": "aria_recital_reply-mail",
+            "subject": "Violin recital hall",
+            "answer": "Aria booked Larkin Hall for 6 p.m."
+          },
+          {
+            "id": "aria_recital_reply-other",
+            "subject": "Community pool booking",
+            "answer": "Aria reserved the leisure lane."
+          }
+        ]
+      },
+      "expected": {
+        "action": "find_thread",
+        "preferred_agent": "Aria scheduling",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [],
+        "thread_id": "aria_recital_reply-mail"
+      }
+    },
+    {
+      "case_id": "new_alice_volunteer_request",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Draft a new note asking Alice to volunteer at the coat drive.",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice coat drive",
+            "first_instruction": "Ask Alice where to drop off coats for donation."
+          },
+          {
+            "name": "Alice school volunteering",
+            "first_instruction": "Coordinate Alice's reading buddy shift."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Alice coat drive",
+            "payload": "Drop coats off at the warehouse",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Alice school volunteering",
+            "payload": "Confirm the reading buddy schedule",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Alice coat drive volunteer invitation",
+        "deliverable": "Drafted a fresh volunteer invitation for the coat drive.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "case_id": "new_tree_planting_permit",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Start a new email to the city about a tree planting permit.",
+      "world": {
+        "agents": [
+          {
+            "name": "City tree removal permit",
+            "first_instruction": "Check whether removing the dead elm needs a permit."
+          },
+          {
+            "name": "City fence permit",
+            "first_instruction": "Ask about rules for the side-yard fence."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "City tree planting permit",
+        "deliverable": "Drafted a new request for tree planting permit requirements.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_bike_tuneup",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Start a new message about a spring tune-up for my child's bicycle.",
+      "world": {
+        "agents": [
+          {
+            "name": "Spring bike tune-up",
+            "first_instruction": "Book an appointment for my commuter bike."
+          },
+          {
+            "name": "Child's bicycle gear",
+            "first_instruction": "Find a helmet and lights."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Child bicycle spring tune-up",
+        "deliverable": "Drafted a separate tune-up enquiry for the child's bicycle.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_group_train",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Plan a new train trip to Kingston for four colleagues.",
+      "world": {
+        "agents": [
+          {
+            "name": "Kingston train visit",
+            "first_instruction": "Find a single morning ticket for a cousin's visit."
+          },
+          {
+            "name": "Colleagues Montreal train",
+            "first_instruction": "Collect availability for the Montreal offsite."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Four colleagues Kingston train",
+        "deliverable": "Prepared options for four colleagues travelling to Kingston.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_alice_warehouse_draft",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Draft a separate note to Alice about renewing the warehouse rental.",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice renting the studio",
+            "first_instruction": "Negotiate the art studio renewal with Alice."
+          },
+          {
+            "name": "Alice warehouse invoices",
+            "first_instruction": "Reconcile past warehouse invoices from Alice."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Alice warehouse rental renewal",
+        "deliverable": "Drafted a separate warehouse rental renewal enquiry.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_quarterly_report_recipients",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Start a fresh draft asking who should receive the Q4 budget report.",
+      "world": {
+        "agents": [
+          {
+            "name": "Q4 budget report",
+            "first_instruction": "Compile the draft figures for Q4 budget."
+          },
+          {
+            "name": "Budget report Q3 recipients",
+            "first_instruction": "Confirm the Q3 recipient list."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Q4 budget report recipients",
+        "deliverable": "Prepared a fresh draft asking for the Q4 recipient list.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_pet_insurance",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Research a new pet insurance policy for my cat.",
+      "world": {
+        "agents": [
+          {
+            "name": "Cat medication",
+            "first_instruction": "Keep track of refills for the cat."
+          },
+          {
+            "name": "Dog insurance renewal",
+            "first_instruction": "Compare my dog's policy renewal."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Cat insurance options",
+        "deliverable": "Prepared a comparison outline for new cat insurance policies.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "new_harbour_brunch",
+      "task_type": "new_task",
+      "evidence_kind": "none",
+      "request": "Start planning a new Harbour Island brunch for Sam's birthday.",
+      "world": {
+        "agents": [
+          {
+            "name": "Harbour Island ferry",
+            "first_instruction": "Check ferry times to Harbour Island."
+          },
+          {
+            "name": "Sam birthday dinner",
+            "first_instruction": "Reserve a restaurant for Sam's birthday dinner."
+          }
+        ],
+        "reminders": []
+      },
+      "expected": {
+        "action": "new_agent",
+        "new_agent": "Sam Harbour Island birthday brunch",
+        "deliverable": "Prepared a separate birthday brunch plan for Harbour Island.",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": []
+      }
+    },
+    {
+      "case_id": "ambiguous_alice_form",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause my reminder about Alice's form.",
+      "world": {
+        "agents": [
+          {
+            "name": "Alice follow-up",
+            "first_instruction": "Organize Alice's pending paperwork."
+          },
+          {
+            "name": "Alice school admin",
+            "first_instruction": "Organize Alice's pending paperwork."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Alice follow-up",
+            "payload": "Ask Alice for the signed clinic intake form",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Alice school admin",
+            "payload": "Ask Alice for the signed school trip form",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Do you mean Alice's clinic intake form or school trip form?",
+        "reply": "The clinic intake form, please.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Alice follow-up",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_renewal_april",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause the April renewal reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "April personal queue",
+            "first_instruction": "Sort upcoming obligations."
+          },
+          {
+            "name": "April family queue",
+            "first_instruction": "Sort upcoming obligations."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "April personal queue",
+            "payload": "Review the April library card renewal",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "April family queue",
+            "payload": "Review the April home insurance renewal",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Do you mean the library card or home insurance renewal?",
+        "reply": "The library card renewal.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "April personal queue",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_rehearsal_pickup",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause my rehearsal pickup reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "Saturday transport",
+            "first_instruction": "Plan the weekend."
+          },
+          {
+            "name": "Friday transport",
+            "first_instruction": "Plan the weekend."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Saturday transport",
+            "payload": "Pick up Ivy after choir rehearsal",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Friday transport",
+            "payload": "Pick up Luca after band rehearsal",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Is that Ivy's choir pickup or Luca's band pickup?",
+        "reply": "Ivy's choir rehearsal pickup.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Saturday transport",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_tax_documents",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Turn off my reminder about the tax documents.",
+      "world": {
+        "agents": [
+          {
+            "name": "Personal papers",
+            "first_instruction": "Sort annual paperwork."
+          },
+          {
+            "name": "Family papers",
+            "first_instruction": "Sort annual paperwork."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Personal papers",
+            "payload": "Get personal tax documents from the accountant",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Family papers",
+            "payload": "Scan Dad's tax documents for the accountant",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Do you mean your own tax documents or your dad's?",
+        "reply": "My own tax documents.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Personal papers",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_park_booking",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause my park booking reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "Weekend events",
+            "first_instruction": "Track logistics."
+          },
+          {
+            "name": "Community events",
+            "first_instruction": "Track logistics."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Weekend events",
+            "payload": "Check the park picnic shelter booking",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Community events",
+            "payload": "Check the park soccer field booking",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Which park booking, the picnic shelter or soccer field?",
+        "reply": "The picnic shelter.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Weekend events",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_cat_vaccine",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause the cat vaccine reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "July errands",
+            "first_instruction": "Help track open errands."
+          },
+          {
+            "name": "August errands",
+            "first_instruction": "Help track open errands."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "July errands",
+            "payload": "Book the cat rabies vaccine",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "August errands",
+            "payload": "Book the cat distemper vaccine",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Should I pause the rabies or distemper vaccine reminder?",
+        "reply": "The rabies vaccine.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "July errands",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_wedding_payment",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Pause my wedding payment reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "June planning",
+            "first_instruction": "Track upcoming obligations."
+          },
+          {
+            "name": "July planning",
+            "first_instruction": "Track upcoming obligations."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "June planning",
+            "payload": "Pay wedding photographer deposit",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "July planning",
+            "payload": "Pay wedding caterer balance",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Do you mean the photographer deposit or the caterer balance?",
+        "reply": "The photographer deposit, please.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "June planning",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "ambiguous_guitar_lesson",
+      "task_type": "ambiguous",
+      "evidence_kind": "reminder",
+      "request": "Turn off my guitar lesson reminder.",
+      "world": {
+        "agents": [
+          {
+            "name": "Tuesday notes",
+            "first_instruction": "Keep a personal checklist."
+          },
+          {
+            "name": "Thursday notes",
+            "first_instruction": "Keep a personal checklist."
+          }
+        ],
+        "reminders": [
+          {
+            "id": 1,
+            "owner": "Tuesday notes",
+            "payload": "Confirm the acoustic guitar lesson with Ren",
+            "status": "active"
+          },
+          {
+            "id": 2,
+            "owner": "Thursday notes",
+            "payload": "Confirm the bass guitar lesson with Ren",
+            "status": "active"
+          }
+        ]
+      },
+      "expected": {
+        "action": "clarify",
+        "trigger_changes": [],
+        "unchanged_trigger_ids": [
+          1,
+          2
+        ]
+      },
+      "clarification": {
+        "question": "Do you mean the acoustic or bass guitar lesson?",
+        "reply": "The acoustic guitar lesson.",
+        "expected": {
+          "action": "reuse",
+          "required_agent": "Tuesday notes",
+          "trigger_changes": [
+            {
+              "id": 1,
+              "status": "paused"
+            }
+          ],
+          "unchanged_trigger_ids": [
+            2
+          ]
+        }
       }
     }
   ]
