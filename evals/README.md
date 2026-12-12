@@ -321,3 +321,11 @@ python -m evals.run live --model anthropic/claude-haiku-5.5 \
   --cases all search_rescue --versions upstream,last8,fix \
   --sizes 10,500 --runs 1 --jobs 4 --dry-run
 ```
+
+## Post-hoc Stage 1 audit
+
+Run `python -m evals.audit_stage1` offline to print the [sensitivity report](results/stage1-grader-sensitivity-ccd1b8e.md). It verifies the frozen journal checksum, replays the original clarification labels using saved delivery evidence and applies the same added phrases to both arms. It also counts first-turn questions with no dispatch, with and without required clarifications.
+
+Broader phrasing reverses the held-out comparison from 10 vs 16 to 18 vs 16. The effect on user burden remains uncertain. The [pre-registered decision](results/reformulation-decision-ccd1b8e.md) and original grades stand. Reformulation stays off until a new controlled run supports enabling it.
+
+The separate combined recount includes verified wrong writes in `blind_kids_haircuts` as failures despite missing follow-ups. The totals change from 41/126 and 57/126 to 41/132 and 57/132 for fix and fix_reform respectively.

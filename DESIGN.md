@@ -31,3 +31,9 @@ The original prompt grows with every agent ever created. It contains names alone
 - **Fresh callback budgets.** The per-turn reservation fixes pagination within a turn. A callback still gets its own eight-call budget, and a shared batch can merge work from unrelated requests. Associate results with the root request before applying a no-progress rule for repeated dispatches. [Batch manager](server/agents/execution_agent/batch_manager.py)
 
 The evaluation keeps retrieval, routing, execution, delivery, clarification, writes and combined success separate. Legacy 471/528 measured scripted outcomes. Current delivery requires visible substance and can be compared within one run with the same executor. Content fingerprints now prevent stale journal reuse. The earlier unfrozen run had no guaranteed single source snapshot, so the reported decision and regression screen come from a detached checkout. The runner checks estimated in-flight spend against a cap and preserves the journal for resumption. [Grading audit](evals/results/grading-fixes-c13.md) · [Evaluator guide](evals/README.md)
+
+## Post-hoc check of the Stage 1 decision
+
+The [frozen-trial audit](evals/results/stage1-grader-sensitivity-ccd1b8e.md) found that recognizing more ways to ask for confirmation reversed the held-out comparison from 10 vs 16 to 18 vs 16. These trials cannot establish the direction of user burden. The original grades and pre-registered rule stand. Enabling reformulation requires a new controlled run.
+
+The haircut case also shows why wrong writes need separate reporting. Both arms paused the hedge reminder in all six trials each. The missing follow-up left combined success unknown. Counting those writes as failures gives 41/132 and 57/132 combined across Stage 1.

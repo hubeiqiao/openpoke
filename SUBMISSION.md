@@ -1,14 +1,19 @@
 # Execution agent overload in OpenPoke
 
-OpenPoke keeps helper agents across requests. In the original, the interaction agent had only names to tell it who owned a reminder. Given “Pause my dentist reminder” with two matching reminders, the original paused one without asking in all 12 trials. The fix asked in all 12. Across the 11 ambiguous cases, early changes fell from 52 to 5 of 132. [Main run and initial-turn SQLite snapshots](evals/results/live-provider-5c3b83f.json)
+OpenPoke put every helper name in every prompt. Sending work to an unknown name silently created another helper, making the next prompt longer. The fix ranks helpers by reminder evidence, shows up to eight and makes creation explicit.
 
-The original put every helper name in every prompt. An unknown name silently created a helper, growing the roster for the next request. With explicit creation, required-reuse trials that created a helper fell from 46/132 to 0/132. Showing only the newest eight yielded 85/132. [Creation and routing by task](evals/results/dispatch-overhead-ccd1b8e.md)
+| [Main run](evals/results/dispatch-overhead-ccd1b8e.md) | Original | Newest 8 | Fix |
+|---|---:|---:|---:|
+| Created a new helper when reuse was required | 46/132 | 85/132 | **0/132** |
+| Correct routing across all tasks | 220/528 (41.7%) | 226/528 (42.8%) | **498/528 (94.3%)** |
+
+**Live routing model, scripted executors.** These trials measure routing on synthetic requests. Independent execution quality remains untested. [Inspect the fix](#what-changed) · [Verify offline](#offline-verification-from-a-clean-checkout) · [Review failures](#known-limitations-and-next-steps)
 
 ## A 30-minute review
 
 | Minutes | Where to look |
 |---|---|
-| 0 to 3 | Read the problem above and the three-way comparison below. |
+| 0 to 3 | Check the [three-way comparison](#main-three-way-comparison-at-5c3b83f) and its denominators. |
 | 3 to 7 | Inspect the original with `git show 5b5f635:server/agents/interaction_agent/agent.py` and `git show 5b5f635:server/agents/interaction_agent/tools.py`. Follow `_render_active_agents` through the full name list and `send_message_to_agent` through unknown-name creation. |
 | 7 to 12 | Follow [directory selection and paging](server/agents/interaction_agent/agent_directory.py) into [ranking and rendering](server/agents/agent_ranking.py). Check how reminder evidence competes for space. |
 | 12 to 16 | Compare reuse, search and creation in [interaction tools](server/agents/interaction_agent/tools.py). Trace the owner from `build_registry` to `update_trigger` in [execution tools](server/agents/execution_agent/tools/triggers.py). |
@@ -24,11 +29,12 @@ Use a full Git clone on macOS or Linux. Tests load historical code from Git. Act
 export PATH=/opt/homebrew/opt/node@22/bin:$PATH
 git cat-file -e '5b5f635^{commit}'
 python -m pytest -q
+python -m evals.audit_stage1
 python -m evals.regrade_stage2
 python scripts/build_report.py
 ```
 
-The suite uses temporary storage and scripted clients. The re-score prints to standard output. Open `site-local/index.html` for the report built from the saved runs.
+Both audits print to standard output. Open `site-local/index.html` for the saved results.
 
 ## What changed
 
@@ -40,13 +46,12 @@ Search now reserves capacity for dispatch and a reply, and hitting the call limi
 
 ## Main three-way comparison at `5c3b83f`
 
-The main comparison used 44 cases, three versions, four roster sizes and three repeats for 1,584 trials with Haiku 5.5. Both early-change rows come from the SQLite snapshots for the initial turn. [Three-way report](evals/results/live-provider-5c3b83f.md)
+Haiku 5.5 ran 44 cases across three versions, four roster sizes and three repeats (1,584 trials). In the 11 ambiguous cases, initial SQLite snapshots show how often a reminder changed too soon. With two dentist reminders, the original paused one without asking in all 12 trials. The fix asked in all 12. [Three-way report](evals/results/live-provider-5c3b83f.md)
 
 | Metric | Original | Newest 8 | Fix |
 |---|---:|---:|---:|
 | Ambiguous request, a reminder changed before clarification | 52/132 | 48/132 | **5/132** |
 | Ambiguous request, two or more reminders changed | 28/132 | 19/132 | **0/132** |
-| Correct routing decisions | 220/528 (42%) | 226/528 (43%) | **498/528 (94%)** |
 | Mean input tokens per request at 500 agents | 157,300 | 44,907 | **42,074** |
 
 The original routed 20/33 required-reuse trials correctly at two agents and 11/33 at 500. The fix scored 33/33 at both sizes. In the model-free 500-agent check, the bounded ranker surfaced the intended agent in 40/44 placements. Newest eight surfaced it in 22/44, and the ranker without reminder evidence surfaced it in 33/44. [Saved main trials](evals/results/live-provider-5c3b83f.json) · [Offline experiment A](evals/results/offline-experiments-23a2f51.md)
@@ -57,7 +62,7 @@ The later 44-case fix rerun scored 497/528 on routing and 3/132 early changes. I
 
 ## Stage 1 at `ccd1b8e` · Should search reformulate once?
 
-Both versions ran on frozen commit `ccd1b8e`. Each cell below shows fix → fix with reformulation. The blind cohort contains six scenarios. [Pre-registration](evals/PREREGISTRATION.md) · [Decision and per-case results](evals/results/reformulation-decision-ccd1b8e.md)
+Cells show fix → fix with reformulation. The blind cohort has six scenarios. [Pre-registration](evals/PREREGISTRATION.md) · [Decision and per-case results](evals/results/reformulation-decision-ccd1b8e.md)
 
 | Cohort | Trials per version | Retrieved | Correct update / execution | Unnecessary asks | Unintended writes | Trials with extra agents |
 |---|---:|---:|---:|---:|---:|---:|
@@ -65,7 +70,9 @@ Both versions ran on frozen commit `ccd1b8e`. Each cell below shows fix → fix 
 | Held-out | 48 | 18 → 40 | 18 → 26 | 10 → 16 | 12 → 7 | 0 → 0 |
 | Blind | 36 | 23 → 30 | 16 → 22 | 8 → 4 | 7 → 6 | 0 → 0 |
 
-**`REFORMULATE_SEARCH` stays off.** Correct updates rose by 8 in the held-out cohort and 6 in the blind cohort, clearing the thresholds of 6 and 5. Unintended writes did not increase. Held-out unnecessary asks rose by 6 against a limit of 2, so the all-criteria rule failed. Many of those questions show the right reminder beside a plausible lookalike.
+**`REFORMULATE_SEARCH` stays off.** Correct updates rose by 8 in held-out trials and 6 in blind trials, clearing thresholds of 6 and 5. Unintended writes fell in both cohorts. The frozen grader counted 6 more held-out asks against a limit of 2.
+
+**[Post-hoc audit](evals/results/stage1-grader-sensitivity-ccd1b8e.md).** Matching more question forms reversed the held-out comparison to 18 → 16. The effect on user burden remains uncertain. The original grades and rule stand. Enabling reformulation requires a new controlled run. Both versions paused the hedge reminder in all six haircut trials. Missing follow-ups left those grades unknown. Scoring the wrong writes as failures gives 41/132 → 57/132 combined.
 
 The separate keyword safeguard allowed **0/16 correct writes** and **9/21 wrong writes** when probed through the real write tool. It remains off by default, with strict expected failures documenting its behavior. Keyword overlap can retrieve candidates but cannot authorize a write. [Guard audit](evals/results/guard-audit-1e31be7.md)
 
@@ -87,7 +94,7 @@ The [offline re-score](evals/results/stage2-offline-regrade-ccd1b8e.md) corrects
 
 ## Reproducibility and spend
 
-The offline suite reports **184 passed, 6 xfailed** with `python -m pytest -q`. Run `python -m evals.run offline --experiments` to reproduce candidate recall, or `python scripts/build_report.py` to build the local results page from saved evidence. The evaluator uses source and case content fingerprints for resume, and the paid runner uses a detached checkout and `--max-cost` admission control. The earlier 269-trial run used a mutable working directory, so a single source snapshot cannot be guaranteed. It was excluded from reported trial results and the experiment was rerun from a frozen checkout. [Evaluator guide](evals/README.md)
+The offline suite reports **190 passed, 6 xfailed**. Reproduce candidate recall with `python -m evals.run offline --experiments`. Resuming checks source and case fingerprints. Paid runs use a detached checkout and `--max-cost`. An earlier 269-trial run lacked a fixed source snapshot. We excluded it and reran from a frozen checkout. [Evaluator guide](evals/README.md)
 
 Recorded spend totals **$23.19 computed from tokens** at $0.10/M input and $0.50/M output. That includes $21.51 before the two frozen stages (including $2.64 for the excluded run), $1.03 for Stage 1 and $0.65 for Stage 2. The provider reported $0. [Cost and archive details](evals/README.md#saved-haiku-runs-and-calibrated-estimates)
 
@@ -96,6 +103,6 @@ Recorded spend totals **$23.19 computed from tokens** at $0.10/M input and $0.50
 - **Bind confirmation to one reminder.** The retained fix wrote to the wrong aquarium and perennials reminders in all six trials of each case. Ownership checks were satisfied because the selected agents owned those other reminders. Show the exact reminder and requested change for confirmation when more than one candidate is plausible, then bind confirmation to the reminder ID, operation and record version. This workflow is still missing. [Stage 1 traces](evals/results/reformulation-decision-ccd1b8e.md#what-the-held-out-traces-show)
 - **Carry the user request through callbacks.** Each callback starts with a fresh eight-call interaction budget, so one request can keep dispatching across callbacks. Introduce one root-request budget shared across callbacks and stop redispatch when a callback adds no new information. [Batch manager](server/agents/execution_agent/batch_manager.py)
 - **Make roster migration reversible.** The [current store](server/services/execution/roster.py) rewrites a legacy list as an object in place. The original loader at `5b5f635:server/services/execution/roster.py` only accepts lists. A code rollback would therefore see an empty roster. A reverse conversion and a rollback test are still needed.
-- **Test delegation with a real executor.** The live interaction model used a [scripted executor](evals/README.md#what-a-live-trial-measures). Even unrelated nonempty instructions could return the expected deliverable. The [offline negative control](tests/test_live_eval.py) demonstrates this and checks an optional lexical filter. The runs leave independent execution quality unmeasured.
+- **Test delegation with a real executor.** The [scripted executor](evals/README.md#what-a-live-trial-measures) could return the expected deliverable for unrelated instructions. An [offline control](tests/test_live_eval.py) tests this and an optional lexical filter.
 
 [Design notes](DESIGN.md) · [Evaluator guide](evals/README.md)

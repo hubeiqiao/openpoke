@@ -88,3 +88,13 @@ Each metric cell shows fix / fix_reform. Each version has six trials per case.
 Computed cost: $1.0257 from recorded tokens. Provider-reported cost: $0.
 
 [Saved report](live-provider-ccd1b8e-stage1-rescue.json) · [Run metadata](live-provider-ccd1b8e-stage1-rescue.md) · [Trial journal](live-provider-ccd1b8e-stage1-rescue.jsonl)
+
+## Post-hoc audit of clarification and combined success
+
+A post-submission review reproduced every frozen clarification label. On the same held-out trials, adding “Is that the one you mean” and “Want me to pause that one” to both arms changed 10 vs 16 to 14 vs 16. Also matching “Is that the one you want” gave **18 vs 16**. All eight additional flags came from the fix arm, five on the frozen gate and three on the fire detector. Counting first-turn questions with no dispatch gave **18 vs 15** after excluding required clarification, or 24 vs 21 including it. The aquarium question on journal line 178 came after a wrong write.
+
+These counts cannot establish whether reformulation raises or lowers user burden. The pre-registered rule and original grades stand. **Keep `REFORMULATE_SEARCH` off.** Enabling it requires a new controlled run with the clarification measure fixed in advance.
+
+In `blind_kids_haircuts`, both arms paused the hedge reminder in 6/6 trials each. The expected clarification never occurred. Missing follow-up evidence left combined success unknown despite the observed wrong writes. Counting only those unknowns as failures changes overall combined success from 41/126 to **41/132** for fix and from 57/126 to **57/132** for fix_reform. This recount leaves the decision criteria unchanged.
+
+[All cohorts, changed messages and write evidence](stage1-grader-sensitivity-ccd1b8e.md) · [Offline audit](../audit_stage1.py)
