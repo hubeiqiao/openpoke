@@ -173,9 +173,16 @@ def _update_trigger_tool(
     status: Optional[str] = None,
     reminder_request: str | None = None,
 ) -> Dict[str, Any]:
+    # int() alone accepts booleans and truncates fractional JSON numbers.
+    if not (
+        type(trigger_id) is int
+        or (isinstance(trigger_id, float) and trigger_id.is_integer())
+        or (isinstance(trigger_id, str) and trigger_id.isdecimal())
+    ):
+        return {"error": "trigger_id must be an integer"}
     try:
         trigger_id_int = int(trigger_id)
-    except (TypeError, ValueError):
+    except ValueError:  # Decimal string beyond Python's conversion limit.
         return {"error": "trigger_id must be an integer"}
 
     try:

@@ -209,3 +209,27 @@ def test_normal_tool_data_still_completes_successfully(upstream, monkeypatch, pa
     assert result.success and result.response == "No reminders."
     [tool_reply] = tool_replies
     assert tool_reply["status"] == "success" and tool_reply["result"] == payload
+
+
+@pytest.mark.parametrize("invalid", [True, False, 1.9, "invalid", "1.0", "1_0", " 1", None])
+def test_invalid_reminder_id_is_rejected_before_storage(upstream, monkeypatch, invalid):
+    runtime = upstream.execution.ExecutionAgentRuntime("Agent A")
+    update = Mock(return_value=None)
+    monkeypatch.setattr(upstream.triggers, "update_trigger", update)
+    accepted, result = asyncio.run(runtime._execute_tool(
+        "updateTrigger", {"trigger_id": invalid, "status": "paused"},
+    ))
+    update.assert_not_called()
+    assert not accepted and result == {"error": "trigger_id must be an integer"}
+
+
+@pytest.mark.parametrize("convert", [int, str, float])
+def test_whole_reminder_ids_update_the_owned_row(upstream, convert):
+    runtime = upstream.execution.ExecutionAgentRuntime("Agent A")
+    own = upstream.triggers.create_trigger(agent_name="Agent A", payload="Book a cleaning")
+    accepted, result = asyncio.run(runtime._execute_tool(
+        "updateTrigger", {"trigger_id": convert(own.id), "status": "paused"},
+    ))
+    assert accepted and result["status"] == "paused"
+    [updated] = upstream.triggers.list_triggers(agent_name="Agent A")
+    assert (updated.id, updated.status) == (own.id, "paused")
