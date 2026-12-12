@@ -7,9 +7,9 @@ python -m pytest tests -q
 python -m evals.run offline
 ```
 
-The offline suite reports **151 passed, 6 xfailed**. To build the local results
+To build the local results
 page from the saved evidence, run `python scripts/build_report.py` and open
-`site-local/index.html`. Both generated files stay outside version control.
+`site-local/index.html`. The generated HTML, JSON and `dispatch.md` stay outside version control.
 
 - `tests/conftest.py` redirects persistent state to pytest temporary directories
   and stubs startup, settings and external clients.
@@ -41,6 +41,26 @@ that include completions as asynchronous executions finish.
 
 Candidate recall measures whether the target appeared in the returned list.
 The results do not measure live model decisions or task completion.
+
+## What a live trial measures
+
+The interaction model runs live through the real interaction loop, including
+tool selection, routing, clarifying questions and replies after callbacks.
+The [scripted executor](scenario.py) searches a synthetic mailbox and applies
+reminder changes through the owner-scoped service in a temporary SQLite
+database. The [grader](metrics.py) checks the recorded writes, visible replies
+and other trial evidence. The runs do not exercise a live execution model,
+real mail or an external task service.
+
+For new tasks, any nonempty `complete_task.task` string earns the fixture's
+deliverable, even an instruction about a piano tuner in a stroller-donation
+case. Success measures whether the interaction model routed the work and
+relayed the expected content under this protocol. It cannot establish that
+the delegated instruction was accurate or that a helper could do the work.
+The [offline controls](../tests/test_live_eval.py) opt into
+`ScriptedExecutor(..., strict_tasks=True)` to require every non-stopword
+request term in the instruction. This lexical check can reject paraphrases
+and accept misleading instructions. Frozen runs and their grades are unchanged.
 
 ## Controlled experiments and routing harness
 

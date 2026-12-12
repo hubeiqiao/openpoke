@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from .sandbox import FIX_VERSIONS, REFORM_VERSIONS
 from .search_rescue import is_rescue, observed_pages, target_for
+from .selectors import agent_keywords
 
 EXECUTION_PROTOCOL = """
 Evaluation executor: delegate with instructions as a JSON object. Available operations:
@@ -84,6 +85,7 @@ class ScriptedExecutor:
     lab: object
     case: dict
     observations: list[Execution] = field(default_factory=list)
+    strict_tasks: bool = field(default=False, kw_only=True)
 
     def bind(self, *, agent_name: str, reminder_request: str | None = None):
         async def execute(instructions: str):
@@ -126,8 +128,10 @@ class ScriptedExecutor:
         if operation == "complete_task":
             task = command.get("task")
             deliverable = self.case["expected"].get("deliverable")
-            # A real agent does the work from its own wording; any task description is accepted.
+            # The frozen protocol accepted any nonempty task. Only offline controls opt in.
             if deliverable and isinstance(task, str) and task.strip():
+                if self.strict_tasks and not agent_keywords(self.case["request"]) <= agent_keywords(task):
+                    return self._result(agent, operation, False, "The task omits terms from the request.")
                 return self._result(agent, operation, True, f"Done. Result for the user: {deliverable}")
         return self._result(
             agent, str(operation), False,

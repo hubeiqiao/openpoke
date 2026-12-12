@@ -174,3 +174,23 @@ def test_saved_pilot_regrade_and_calibration_use_observed_evidence():
     assert replay["prompt_tokens_estimate"] == 3035755
     assert replay["completion_tokens_estimate"] == 82867
     assert replay["estimated_usd"] == pytest.approx(0.345009)
+
+
+def test_scripted_executor_supplies_fixture_even_for_unrelated_instructions(tmp_path):
+    [case] = _cases("new_stroller_donation")
+    command = json.dumps({"operation": "complete_task", "task": "Book a piano tuner."})
+    with load_version("fix", tmp_path, "scripted-model") as lab:
+        result = ScriptedExecutor(lab, case).execute("Helper", command)
+    assert result.success and case["expected"]["deliverable"] in result.response
+
+
+def test_strict_scripted_executor_checks_delegated_request_terms(tmp_path):
+    [case] = _cases("new_stroller_donation")
+    with load_version("fix", tmp_path, "scripted-model") as lab:
+        executor = ScriptedExecutor(lab, case, strict_tasks=True)
+        for task in ("Book a piano tuner.", "Draft a note asking the community centre."):
+            result = executor.execute("Helper", json.dumps({"operation": "complete_task", "task": task}))
+            assert not result.success and case["expected"]["deliverable"] not in result.response
+        result = executor.execute("Helper", json.dumps({"operation": "complete_task", "task": case["request"]}))
+        assert result.success and case["expected"]["deliverable"] in result.response
+        assert [entry.success for entry in executor.observations] == [False, False, True]
