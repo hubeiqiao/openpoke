@@ -271,13 +271,22 @@ class InteractionAgentRuntime:
         else:
             needs_reply = True
 
+        submitted = any(event.stage == "submitted" for event in events)
         if needs_reply:
-            if any(event.stage == "submitted" for event in events):
+            if submitted:
                 summary.last_assistant_text = "I've queued your request."
             elif search_budget_reached:
                 summary.last_assistant_text = "Could you share another detail so I can narrow the search?"
             else:
                 raise RuntimeError("Reached tool iteration limit without final response")
+
+        # Tool replies are already logged and take precedence during finalization.
+        # Preserve a final clarification after an earlier acknowledgement on either entry path.
+        if (search_budget_reached and not submitted and summary.user_messages
+                and not summary.user_messages[-1].rstrip().endswith("?")
+                and summary.last_assistant_text.endswith("?")):
+            self.conversation_log.record_reply(summary.last_assistant_text)
+            summary.user_messages.append(summary.last_assistant_text)
 
         if not summary.user_messages and not summary.last_assistant_text:
             logger.warning("Interaction loop exited without assistant content")

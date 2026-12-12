@@ -312,6 +312,41 @@ def test_search_context_counts_bytes_each_time_it_is_sent_to_the_model(upstream,
     assert exhausted.agent_searches == len(repeated.prompts) == loop_limit
 
 
+@pytest.mark.parametrize("last_turn", ["search", "text", "tool"])
+@pytest.mark.parametrize("callback", [False, True])
+def test_exhausted_search_after_acknowledgement_logs_clarification_once(
+    upstream, script_model, callback, last_turn,
+):
+    runtime = upstream.interaction.InteractionAgentRuntime()
+    ack = "Looking into it."
+    clarification = "Could you share another detail so I can narrow the search?"
+    search = [("search_agents", {"query": "dentist"})]
+    final = search
+    if last_turn != "search":
+        clarification = "Which dentist?"
+        final = clarification if last_turn == "text" else [("send_message_to_user", {"message": clarification})]
+    script_model(
+        [("send_message_to_user", {"message": ack})],
+        *([search] * (runtime.MAX_TOOL_ITERATIONS - 2)),
+        final,
+    )
+    run = runtime.handle_agent_message if callback else runtime.execute
+    result = asyncio.run(run("Find the earlier dentist task."))
+    assert result.success and result.agent_searches >= runtime.MAX_TOOL_ITERATIONS - 2
+    assert result.response == clarification
+    replies = [text for tag, _, text in runtime.conversation_log.iter_entries() if tag == "poke_reply"]
+    assert replies == [ack, clarification]
+
+
+def test_normal_tool_reply_is_not_sent_again(upstream, script_model):
+    runtime = upstream.interaction.InteractionAgentRuntime()
+    reply = "Which dentist?"
+    script_model([("send_message_to_user", {"message": reply})], reply)
+    result = asyncio.run(runtime.execute("Find the earlier dentist task."))
+    assert result.success and result.response == reply
+    assert [text for tag, _, text in runtime.conversation_log.iter_entries() if tag == "poke_reply"] == [reply]
+
+
 @pytest.mark.parametrize("target_page", [6, 7, 8])
 def test_search_cursor_budget_leaves_a_dispatch_or_clarifying_reply(
     upstream, monkeypatch, executor, target_page,
