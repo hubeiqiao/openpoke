@@ -2,6 +2,8 @@
 
 OpenPoke keeps a helper agent for every job. On every message, the interaction agent sees all of them by name alone. After months of use, that can mean hundreds of names with no indication of who owns a reminder. Given “Pause my dentist reminder” with two matching reminders, the original paused one without asking in all 12 trials. The fix asked in all 12. Across the 11 ambiguous cases, early changes fell from 52 to 5 of 132. [Main run and initial-turn SQLite snapshots](evals/results/live-provider-5c3b83f.json)
 
+The original put every helper name in every prompt. An unknown name silently created a helper, growing the roster for the next request. With explicit creation, required-reuse trials that created a helper fell from 46/132 to 0/132. Showing only the newest eight yielded 85/132. [Creation and routing by task](evals/results/dispatch-overhead-ccd1b8e.md)
+
 ## What changed
 
 The interaction agent sees up to eight helpers in a 2 KB block, on user turns and callbacks. A matching reminder ranks first, followed by words in the agent’s name and purpose, then recent use. The prompt includes short reminder excerpts and a count so it can show competing reminders under one owner. Search pages through the rest of the directory.
@@ -42,6 +44,10 @@ The separate keyword safeguard allowed **0/16 correct writes** and **9/21 wrong 
 ### Stage 2 · Check the fix on its own
 
 On the same frozen code, the fix ran on all 44 cases at 10 and 500 agents with two repeats. It scored **172/176 routing**, **175/176 execution**, **164/176 delivery** and **160/176 combined**, with 44 appropriate clarifications, one unnecessary clarification and zero unintended writes. All four routing misses delivered a result, including one bike draft delivered after reuse alone. This screen used one model, a scripted executor and synthetic cases. [Stage 2 report and misses](evals/results/stage2-fix-ccd1b8e.md)
+
+### What combined success misses
+
+The frozen screen had 89 extra dispatches across 59 trials. Of 160 combined successes, 49 included extra dispatches or a failed scripted execution. With 500 helpers, `alice_childcare_invoice` passed on repeat 1 after 20 model calls, 8 dispatches and 9 visible messages. Repeat 2 failed after 25 calls, the overall maximum. [Dispatch counts and definitions](evals/results/dispatch-overhead-ccd1b8e.md)
 
 ### Reproducibility and spend
 

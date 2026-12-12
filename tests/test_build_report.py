@@ -25,3 +25,30 @@ def test_build_report_uses_saved_figures_and_local_links(tmp_path):
     assert "<svg " in page and "prefers-color-scheme" in page and 'scope="col"' in page
     assert "http://" not in page and "https://" not in page
     assert all(not Path(link).is_absolute() and (output / link).is_file() for link in result["links"].values())
+    expected = {
+        "upstream": (46, [51, 84, 82, 3]),
+        "last8": (85, [37, 75, 114, 0]),
+        "fix": (0, [132, 132, 107, 127]),
+    }
+    tasks = ["required_reuse", "preferred_reuse", "new_task", "ambiguous"]
+    for version, (created, routing) in expected.items():
+        row = result["main"]["versions"][version]
+        assert row["required_reuse_creations"] == created
+        assert row["routing_by_task"] == {
+            task: {"correct": count, "trials": 132} for task, count in zip(tasks, routing, strict=True)
+        }
+    assert result["stage2"]["overhead"] == {
+        "extra_trials": 59, "extra_dispatches": 89,
+        "combined_with_extra": 49, "combined_with_failure": 48, "combined_with_either": 49,
+        "max_calls": {
+            "case_id": "alice_childcare_invoice", "size": 500, "run": 2, "calls": 25,
+            "dispatches": 9, "messages": 9, "combined_success": False,
+        },
+        "max_calls_success": {
+            "case_id": "alice_childcare_invoice", "size": 500, "run": 1, "calls": 20,
+            "dispatches": 8, "messages": 9, "combined_success": True,
+        },
+    }
+    assert "46/132" in page and "alice_childcare_invoice" in page
+    saved = root / "evals/results/dispatch-overhead-ccd1b8e.md"
+    assert (output / "dispatch.md").read_text() == saved.read_text()

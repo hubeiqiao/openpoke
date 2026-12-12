@@ -14,6 +14,8 @@ RESULTS = ROOT / "evals" / "results"
 TITLE = "OpenPoke: Fixing Execution Agent Overload"
 COHORTS = {"rescue": "Original", "heldout": "Held-out", "blind": "Blind"}
 VERSIONS = {"upstream": "Original", "last8": "Newest agents", "fix": "Fix", "fix_reform": "Fix + reformulation"}
+TASKS = ("required_reuse", "preferred_reuse", "new_task", "ambiguous")
+ROUTING_COLUMNS = ["Version", "Required reuse", "Preferred reuse", "New task", "Ambiguous", "Created on required reuse"]
 ARTIFACTS = {
     "main": "live-provider-5c3b83f.json",
     "stage1": "live-provider-ccd1b8e-stage1-rescue.json",
@@ -43,13 +45,22 @@ def main_comparison(report):
     by_version = {}
     for version in report["versions"]:
         selected = [trial for trial in trials if trial["version"] == version]
-        ambiguous = [trial for trial in selected if trial["task_type"] == "ambiguous"]
+        groups = {task: [trial for trial in selected if trial["task_type"] == task] for task in TASKS}
+        ambiguous = groups["ambiguous"]
         changes = [changed_reminders(trial["audit"][0]) for trial in ambiguous]
         largest_trials = [trial for trial in selected if trial["size"] == largest]
         input_tokens = sum(call["prompt_tokens"] for trial in largest_trials for call in trial["calls"])
         by_version[version] = {
             "trials": len(selected),
             "routing": sum(trial["routing"] for trial in selected),
+            "routing_by_task": {
+                task: {"correct": sum(row["routing"] for row in rows), "trials": len(rows)}
+                for task, rows in groups.items()
+            },
+            "required_reuse_creations": sum(
+                any(event["stage"] == "submitted" and event["action"] == "create" for event in row["events"])
+                for row in groups["required_reuse"]
+            ),
             "ambiguous_trials": len(ambiguous),
             "early_changes": sum(change > 0 for change in changes),
             "multiple_changes": sum(change >= 2 for change in changes),
@@ -96,6 +107,32 @@ def guard_result():
     return dict(zip(fields, map(int, totals.groups()), strict=True))
 
 
+def dispatch_overhead(trials):
+    traces = []
+    extra_trials = extra_dispatches = with_extra = with_failure = with_either = 0
+    for row in trials:
+        submitted = sum(event["stage"] == "submitted" for event in row["events"])
+        failed = any(not run["success"] for turn in row["audit"] for run in turn["executions"])
+        extra_trials += submitted > 1
+        extra_dispatches += max(0, submitted - 1)
+        if row["combined_success"]:
+            with_extra += submitted > 1
+            with_failure += failed
+            with_either += submitted > 1 or failed
+        traces.append({
+            "case_id": row["case_id"], "size": row["size"], "run": row["run"],
+            "calls": len(row["calls"]), "dispatches": submitted,
+            "messages": len(row["final_user_visible_messages"]), "combined_success": row["combined_success"],
+        })
+    return {
+        "extra_trials": extra_trials, "extra_dispatches": extra_dispatches,
+        "combined_with_extra": with_extra, "combined_with_failure": with_failure,
+        "combined_with_either": with_either,
+        "max_calls": max(traces, key=lambda t: t["calls"]),
+        "max_calls_success": max((t for t in traces if t["combined_success"]), key=lambda t: t["calls"]),
+    }
+
+
 def stage2_result(report):
     counts = {"trials": len(report["trials"])}
     for metric in (
@@ -103,7 +140,56 @@ def stage2_result(report):
         "unnecessary_clarification", "unintended_writes", "combined_success",
     ):
         counts[metric] = sum(trial[metric] for trial in report["trials"])
+    counts["overhead"] = dispatch_overhead(report["trials"])
     return counts
+
+
+def routing_rows(main):
+    rows = []
+    for version, entry in main["versions"].items():
+        groups = entry["routing_by_task"]
+        counts = [f'{groups[task]["correct"]}/{groups[task]["trials"]}' for task in TASKS]
+        created = f'{entry["required_reuse_creations"]}/{groups["required_reuse"]["trials"]}'
+        rows.append([version, *counts, created])
+    return rows
+
+
+def overhead_notes(stage2):
+    counts = stage2["overhead"]
+    yield (
+        f'Across {stage2["trials"]} trials, {counts["extra_trials"]} had more than one submitted dispatch. '
+        f'Counting every submission after the first per trial, including callbacks, gives '
+        f'{counts["extra_dispatches"]} extra dispatches.'
+    )
+    yield (
+        f'Of {stage2["combined_success"]} recorded combined successes, {counts["combined_with_extra"]} had extra '
+        f'dispatches, {counts["combined_with_failure"]} had at least one failed scripted execution and '
+        f'{counts["combined_with_either"]} had either or both. Combined success can hide repeated work '
+        'and repeated messages to the user.'
+    )
+    for label, key in (("Most calls overall", "max_calls"), ("Most calls among combined successes", "max_calls_success")):
+        trace = counts[key]
+        grade = "passed" if trace["combined_success"] else "failed"
+        yield (
+            f'{label} was {trace["case_id"]} with {trace["size"]} helpers, repeat {trace["run"]}. '
+            f'It used {trace["calls"]} model calls, submitted {trace["dispatches"]} dispatches, '
+            f'showed {trace["messages"]} messages and {grade} the combined check.'
+        )
+
+
+def dispatch_markdown(data):
+    lines = [
+        "# Helper creation and dispatch overhead", "",
+        "Run `python scripts/build_report.py` to rebuild `site-local/dispatch.md` from saved results.", "",
+        f'## Three-way comparison from `{ARTIFACTS["main"]}`', "",
+        "The first four counts are correct routing by task. The last counts required-reuse trials "
+        "with at least one submitted create event, once per trial.", "",
+        "| " + " | ".join(ROUTING_COLUMNS) + " |", "|---|---:|---:|---:|---:|---:|",
+        *("| " + " | ".join(row) + " |" for row in routing_rows(data["main"])), "",
+        f'## Frozen regression screen from `{ARTIFACTS["stage2"]}`', "",
+        "\n\n".join(overhead_notes(data["stage2"])), "",
+    ]
+    return "\n".join(lines)
 
 
 def costs(stage1):
@@ -274,6 +360,7 @@ creation into separate tools. Enforce reminder ownership in SQLite and reserve c
 The input means use the largest measured roster of {main["largest_roster"]} agents.</p>
 {routing_bars(main["versions"])}
 {table("Main run, by version", ["Version", "Correct routing", "Changed before asking", "Multiple early changes", "Mean input tokens"], main_rows)}
+{table("Correct routing by task and trials with a submitted creation", ROUTING_COLUMNS, routing_rows(main))}
 </section>
 <section id="rescue"><h2>Search rescue and the reformulation decision</h2>
 <p class="callout">{escape(rescue["decision"])} Correct updates rose and unintended writes did not increase.
@@ -289,6 +376,8 @@ Keyword overlap can retrieve candidates but cannot authorize a write. The safegu
 <p>{link("guard", "Real-tool guard audit")}</p></section>
 <section id="stage2"><h2>Stage 2 on the final fix</h2>
 {table(f'Frozen regression screen, {stage2["trials"]} trials', ["Metric", "Count"], [[label, stage2[key]] for key, label in stage_labels.items()])}
+<h3>Dispatch overhead</h3>
+{"".join(f"<p>{escape(note)}</p>" for note in overhead_notes(stage2))}
 <p>{link("stage2_summary", "Routing and combined misses")}</p></section>
 <section id="method"><h2>Method and evidence</h2>
 <p>The evaluator ran the real interaction loop with scripted execution agents, a synthetic mailbox and SQLite reminders.
@@ -314,7 +403,8 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     (output / "index.html").write_text(render(data), encoding="utf-8")
     (output / "results.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print("Wrote index.html and results.json")
+    (output / "dispatch.md").write_text(dispatch_markdown(data), encoding="utf-8")
+    print("Wrote index.html, results.json and dispatch.md")
 
 
 if __name__ == "__main__":
