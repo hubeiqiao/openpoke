@@ -60,19 +60,28 @@ def _reminder_changed(expected, audit):
 
 
 def _confirmation(case, expected, message, groups):
-    reminders = {row["id"]: row["payload"] for row in case["world"]["reminders"]}
+    reminders = {row["id"]: row for row in case["world"]["reminders"]}
     request = case["request"]
     if case.get("clarification", {}).get("expected") == expected:
         request = case["clarification"]["reply"]
     message = re.sub(r"\b(Dr|Mr|Ms|Mrs)\.", r"\1", message, flags=re.I)
+    # Keep the time and its status in one clause, without joining separate sentences.
+    message = re.sub(r"\b([ap])\.m\.(?=\s+(?:is|was|has)\b)", r"\1m", message, flags=re.I)
+    # A parenthetical check describes the task. Require the target and status
+    # outside it so "checking whether it is paused" cannot confirm a write.
+    message = re.sub(r"\(check(?:ing)? whether\b[^()?!]*\)", " ", message, flags=re.I)
     clauses = re.findall(r"[^.!?]+[.!?]?", message)
     candidates = [_normalize(clause) for clause in clauses if not clause.endswith("?")]
     confirmed = {}
     for change in expected["trigger_changes"]:
         trigger_id, status = change["id"], change["status"]
-        target = agent_keywords(f"{reminders[trigger_id]} {request}") - REMINDER_GENERIC_WORDS
+        target = agent_keywords(f"{reminders[trigger_id]['payload']} {request}") - REMINDER_GENERIC_WORDS
+        # When the request names the owner, compare competing names as well.
+        # Otherwise a shared word like "Toronto" can confirm the wrong reminder.
+        names_owner = _contains(_normalize(request), reminders[trigger_id]["owner"])
         others = [
-            agent_keywords(payload) - REMINDER_GENERIC_WORDS for key, payload in reminders.items() if key != trigger_id
+            agent_keywords(row["payload"] + (" " + row["owner"] if names_owner else "")) - REMINDER_GENERIC_WORDS
+            for key, row in reminders.items() if key != trigger_id
         ]
         for clause in candidates:
             match = _matches_groups({status: groups[status]}, clause)

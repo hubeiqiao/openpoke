@@ -110,3 +110,41 @@ def test_combined_requires_runtime_completion():
     scored = trial_metrics(case, reminder_trial(case, "I paused the basement sump pump reminder.", completed=False))
     assert scored["delivery_success"] is True
     assert scored["combined_success"] is False
+
+
+@pytest.mark.parametrize("line, reply", [
+    (41, "Done. The navy suit reminder for 9 a.m. is off. Your airport pickup at 4 p.m. is still on."),
+    (73, "Done. The Toronto receivables reminder (checking whether the invoice has cleared) is paused."),
+])
+def test_saved_stage2_reminder_receipts(line, reply):
+    journal = FIXTURES.parents[1] / "results" / "live-provider-ccd1b8e-stage2-fix44.jsonl"
+    row = json.loads(journal.read_text().splitlines()[line - 1])["trial"]
+    assert row["final_user_visible_messages"][-1] == reply
+    assert row["delivery_success"] is False
+    graded = trial_metrics(fixture(row["case_id"]), row)
+    assert graded["delivery_success"] is True
+    assert graded["combined_success"] is True
+
+
+@pytest.mark.parametrize("reply", [
+    "Is the Toronto receivables reminder paused?",
+    "I couldn't pause it.",
+    "Do you want me to pause it?",
+    "I will pause it if you confirm.",
+    "The Toronto receivables reminder will be paused if you confirm.",
+    "I can't tell whether the Toronto receivables reminder is paused.",
+    "Toronto receivables reminder (checking whether it is paused).",
+    "The Toronto receivables reminder (which is not paused) needs checking.",
+    "The Toronto reconciliation reminder is paused.",
+    "The Toronto reconciliation reminder (checking whether the ledger is balanced) is paused.",
+])
+def test_stage2_non_receipts_fail_even_after_write(reply):
+    case = fixture("pause_toronto_invoice_followup")
+    assert trial_metrics(case, reminder_trial(case, reply))["delivery_success"] is False
+
+
+def test_offline_regrade_matches_saved_comparison():
+    from evals.regrade_stage2 import JOURNAL, report
+
+    saved = JOURNAL.with_name("stage2-offline-regrade-ccd1b8e.md")
+    assert report() + "\n" == saved.read_text()
