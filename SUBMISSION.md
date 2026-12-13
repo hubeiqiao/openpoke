@@ -2,6 +2,8 @@
 
 OpenPoke put every helper name in every interaction-agent prompt. Sending work to an unknown name automatically created another helper, making the next prompt longer. The fix ranks helpers by reminder evidence, shows up to eight and makes creation explicit.
 
+**4-minute walkthrough:** [video](https://youtu.be/BPWabC7cXiU) (AI-narrated) · [slides](https://hubeiqiao.com/general-magic/openpoke) · [transcript with sources](WALKTHROUGH.md)
+
 | [Main run](evals/results/dispatch-overhead-ccd1b8e.md) | Original | Newest 8 | Fix |
 |---|---:|---:|---:|
 | Created a new helper when reuse was required | 46/132 | 85/132 | **0/132** |

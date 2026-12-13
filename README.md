@@ -1,6 +1,6 @@
 # OpenPoke 🌴
 
-> The **take-home fork** limits the interaction-agent prompt to eight helpers, shows who owns matching reminders, and lets the stored roster grow as new helpers are added ([submission](SUBMISSION.md), [frozen search decision](evals/results/reformulation-decision-ccd1b8e.md) and [final regression screen](evals/results/stage2-fix-ccd1b8e.md)).
+> The **take-home fork** limits the interaction-agent prompt to eight helpers, shows who owns matching reminders, and lets the stored roster grow as new helpers are added ([submission](SUBMISSION.md), [frozen search decision](evals/results/reformulation-decision-ccd1b8e.md) and [final regression screen](evals/results/stage2-fix-ccd1b8e.md)). Walkthrough: [video](https://youtu.be/BPWabC7cXiU) · [slides](https://hubeiqiao.com/general-magic/openpoke) · [transcript](WALKTHROUGH.md).
 
 OpenPoke is a simplified, open-source take on [Interaction Company’s](https://interaction.co/about) [Poke](https://poke.com/) assistant—built to show how a multi-agent orchestration stack can feel genuinely useful. It keeps the handful of things Poke is great at (email triage, reminders, and persistent agents) while staying easy to spin up locally.
 
