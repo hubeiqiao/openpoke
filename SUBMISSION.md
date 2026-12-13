@@ -1,6 +1,6 @@
 # Execution agent overload in OpenPoke
 
-OpenPoke put every helper name in every prompt. Sending work to an unknown name silently created another helper, making the next prompt longer. The fix ranks helpers by reminder evidence, shows up to eight and makes creation explicit.
+OpenPoke put every helper name in every interaction-agent prompt. Sending work to an unknown name automatically created another helper, making the next prompt longer. The fix ranks helpers by reminder evidence, shows up to eight and makes creation explicit.
 
 | [Main run](evals/results/dispatch-overhead-ccd1b8e.md) | Original | Newest 8 | Fix |
 |---|---:|---:|---:|
@@ -26,7 +26,6 @@ OpenPoke put every helper name in every prompt. Sending work to an unknown name 
 Use a full Git clone on macOS or Linux. Tests load historical code from Git. Activate a Python 3.12 environment with pytest and the [server dependencies](server/requirements.txt) installed. From the repository root, run these commands without API keys or app setup.
 
 ```sh
-export PATH=/opt/homebrew/opt/node@22/bin:$PATH
 git cat-file -e '5b5f635^{commit}'
 python -m pytest -q
 python -m evals.audit_stage1
@@ -90,17 +89,18 @@ The [offline re-score](evals/results/stage2-offline-regrade-ccd1b8e.md) corrects
 
 ## Changes after the frozen runs
 
-**Production changes are post-evaluation fixes, verified offline only.** The paid runs at `ccd1b8e` did not cover either change. Commit `03c9854` preserves a clarification after a search acknowledgement. Commit `476b1af` rejects malformed reminder IDs before storage. See the [search tests](tests/test_routing_runtime.py) and [reminder tests](tests/test_upstream_runtime.py).
+**Production changes are post-evaluation fixes, verified offline only.** The paid runs at `ccd1b8e` did not cover either change. Commit `03c9854` preserves a final clarification after an acknowledgement when the search budget is exhausted. After a single successful search, an earlier acknowledgement can still hide a plain-text follow-up question; a strict xfail test documents this gap. Commit `476b1af` rejects malformed reminder IDs before storage. See the [search tests](tests/test_routing_runtime.py) and [reminder tests](tests/test_upstream_runtime.py).
 
 ## Reproducibility and spend
 
-The offline suite reports **190 passed, 6 xfailed**. Reproduce candidate recall with `python -m evals.run offline --experiments`. Resuming checks source and case fingerprints. Paid runs use a detached checkout and `--max-cost`. An earlier 269-trial run lacked a fixed source snapshot. We excluded it and reran from a frozen checkout. [Evaluator guide](evals/README.md)
+The offline suite reports **190 passed, 8 xfailed**. Reproduce candidate recall with `python -m evals.run offline --experiments`. Resuming checks source and case fingerprints. Paid runs use a detached checkout and `--max-cost`. An earlier 269-trial run lacked a fixed source snapshot. We excluded it and reran from a frozen checkout. [Evaluator guide](evals/README.md)
 
 Recorded spend totals **$23.19 computed from tokens** at $0.10/M input and $0.50/M output. That includes $21.51 before the two frozen stages (including $2.64 for the excluded run), $1.03 for Stage 1 and $0.65 for Stage 2. The provider reported $0. [Cost and archive details](evals/README.md#saved-haiku-runs-and-calibrated-estimates)
 
 ## Known limitations and next steps
 
 - **Bind confirmation to one reminder.** The retained fix wrote to the wrong aquarium and perennials reminders in all six trials of each case. Ownership checks were satisfied because the selected agents owned those other reminders. Show the exact reminder and requested change for confirmation when more than one candidate is plausible, then bind confirmation to the reminder ID, operation and record version. This workflow is still missing. [Stage 1 traces](evals/results/reformulation-decision-ccd1b8e.md#what-the-held-out-traces-show)
+- **Deliver follow-up questions after a successful search.** On both user turns and callbacks, an earlier acknowledgement can hide a plain-text clarification after a single successful search. [Regression test](tests/test_routing_runtime.py)
 - **Carry the user request through callbacks.** Each callback starts with a fresh eight-call interaction budget, so one request can keep dispatching across callbacks. Introduce one root-request budget shared across callbacks and stop redispatch when a callback adds no new information. [Batch manager](server/agents/execution_agent/batch_manager.py)
 - **Make roster migration reversible.** The [current store](server/services/execution/roster.py) rewrites a legacy list as an object in place. The original loader at `5b5f635:server/services/execution/roster.py` only accepts lists. A code rollback would therefore see an empty roster. A reverse conversion and a rollback test are still needed.
 - **Test delegation with a real executor.** The [scripted executor](evals/README.md#what-a-live-trial-measures) could return the expected deliverable for unrelated instructions. An [offline control](tests/test_live_eval.py) tests this and an optional lexical filter.

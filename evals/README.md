@@ -152,8 +152,8 @@ outcome grader to the saved messages, dispatches, execution observations and
 SQLite snapshots. It writes `-regraded.json` and `-regraded.md` beside the
 original. The reports identify any trial that lacks required evidence.
 
-`python -m evals.run audit-metrics path/to/live-report.json --output-dir /tmp/audit`
-adds stage metrics to a separate report. Pass `--sample /tmp/delivery-sample.md`
+`python -m evals.run audit-metrics path/to/live-report.json --output-dir audit-output`
+adds stage metrics to a separate report. Pass `--sample audit-output/delivery-sample.md`
 to inspect up to two delivery passes and two failures per new-task case.
 Each sample includes the visible replies and the checks they matched.
 

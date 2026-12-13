@@ -338,6 +338,36 @@ def test_exhausted_search_after_acknowledgement_logs_clarification_once(
     assert replies == [ack, clarification]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="known gap: plain-text clarification after one successful search is hidden by an earlier acknowledgement; see SUBMISSION.md",
+)
+@pytest.mark.parametrize("callback", [False, True], ids=["user-turn", "callback-turn"])
+def test_successful_search_after_acknowledgement_delivers_clarification(upstream, script_model, callback):
+    reminders = {"Family calendar": "Dentist with Dr. Kim", "Health admin": "Dentist with Dr. Lee"}
+    for name, reminder in reminders.items():
+        upstream.roster.create(name, "Keep track of upcoming appointments.")
+        upstream.triggers.create_trigger(agent_name=name, payload=reminder)
+
+    runtime = upstream.interaction.InteractionAgentRuntime()
+    ack = "I'll check."
+    clarification = "Which dentist, Kim or Lee?"
+    model = script_model(
+        [("send_message_to_user", {"message": ack})],
+        [("search_agents", {"query": "dentist"})],
+        clarification,
+    )
+    run = runtime.handle_agent_message if callback else runtime.execute
+    result = asyncio.run(run("Find the earlier dentist task."))
+
+    assert result.success and result.agent_searches == 1
+    search = model.replies[2]["2-0"]
+    assert search["status"] == "success"
+    assert {agent["name"]: agent["reminder"] for agent in search["result"]["agents"]} == reminders
+    replies = [text for tag, _, text in runtime.conversation_log.iter_entries() if tag == "poke_reply"]
+    assert replies == [ack, clarification]
+
+
 def test_normal_tool_reply_is_not_sent_again(upstream, script_model):
     runtime = upstream.interaction.InteractionAgentRuntime()
     reply = "Which dentist?"
